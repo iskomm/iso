@@ -25,11 +25,10 @@
     A5  -> GND kisa devre = oyunu durdur / ana menuye don
     D13 -> (istege bagli) buzzer + , buzzer - -> GND
 
-  OYUNU BASLATMA (bekleme modunda tum roleler sirayla yanip soner):
-    Vurus 1'i kisa devre et -> KOLAY
-    Vurus 2'yi kisa devre et -> ORTA
-    Vurus 3'u kisa devre et -> ZOR
-    Vurus 4'u kisa devre et -> COK ZOR (sure her vurusta kisalir)
+  OYUNU BASLATMA:
+    Bekleme modunda tum roleler sabit ACIK kalir, hicbir sey degismez.
+    Sadece D10 -> GND kisa devre edilince oyun baslar.
+    Zorluk asagidaki ZORLUK ayarindan secilir.
 
   Skor Seri Monitor'de (9600 baud) yazilir; oyun sonunda roleler
   puan kadar (en fazla 8 role) yanarak skoru da gosterir.
@@ -38,6 +37,7 @@
 // ---- Ayarlar ----
 #define ROLE_AKTIF_LOW   true    // Cogu role modulu LOW ile cekir. Ters calisirsa false yap.
 const unsigned long OYUN_SURESI_MS = 30000;   // Bir oyun 30 saniye
+const int ZORLUK = 0;    // 0=KOLAY  1=ORTA  2=ZOR  3=COK ZOR  (degistirip tekrar yukle)
 const int BUZZER = 13;
 
 const int rolePin[8]  = {2, 3, 4, 5, 6, 7, 8, 9};
@@ -87,23 +87,19 @@ void bip(int frekans, int sure) {
 bool durduruldu() { return basili(DURDUR_PIN); }
 
 // ---- Oyun ----
+// Bekleme modu: tum roleler sabit ACIK kalir, sadece D10 -> GND oyunu baslatir.
 int zorlukSec() {
-  Serial.println(F("\nBekleniyor: Vurus1=KOLAY  Vurus2=ORTA  Vurus3=ZOR  Vurus4=COK ZOR"));
-  int adim = 0;
-  unsigned long sonAdim = 0;
+  Serial.println(F("\nBekleniyor: baslatmak icin D10'u GND'ye cek"));
+  hepsiBirakilanaKadarBekle();        // oyun bitince temas varsa yanlislikla baslamasin
+  tumRoleler(true);
   while (true) {
-    // Bekleme animasyonu: roleler sirayla
-    if (millis() - sonAdim > 400) {
-      sonAdim = millis();
-      tumRoleler(false);
-      roleYaz(adim, true);
-      adim = (adim + 1) % 8;
-    }
-    int v = hangiVurus();
-    if (v >= 0 && v <= 3) {
-      tumRoleler(false);
-      hepsiBirakilanaKadarBekle();
-      return v;
+    if (basili(vurusPin[0])) {
+      delay(30);
+      if (basili(vurusPin[0])) {
+        tumRoleler(false);
+        hepsiBirakilanaKadarBekle();
+        return ZORLUK;
+      }
     }
   }
 }
