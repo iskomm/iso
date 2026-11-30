@@ -3,7 +3,7 @@
 
   Mantik:
    - Beklerken 10 miknatisin hepsi surekli ACIK (cubuklari tutar).
-   - D32 -> GND kisa devre edilince oyun baslar.
+   - D50 ile D51 kisa devre edilince oyun baslar.
    - Miknatislar rastgele sirayla, her biri bir kez, ANLIK birakilir
      ve hemen tekrar ACIK konuma doner.
    - 10'u da birakilinca tekrar bekleme moduna doner (hepsi acik).
@@ -18,7 +18,7 @@
     IN5 -> D26   IN10 -> D31
 
   Kisa devre pinleri (pin -> GND):
-    D32 -> BASLAT butonu
+    D50 <-> D51 kisa devre -> BASLAT (GND gerekmez, iki pin birbirine)
     D33 -> ZORLUK: GND'ye kisa devre = ZOR, bos = KOLAY
     D34 -> DURDUR butonu (hepsi tekrar acik)
   D35 -> buzzer (istege bagli)
@@ -33,7 +33,8 @@
 
 const int ROLE_SAYISI = 10;
 const int rolePin[ROLE_SAYISI] = {22, 23, 24, 25, 26, 27, 28, 29, 30, 31};
-const int BASLAT_PIN = 32;
+const int BASLAT_CIKIS = 50;   // surekli LOW verir
+const int BASLAT_PIN   = 51;   // 50 ile kisa devre olunca LOW okur
 const int ZOR_PIN    = 33;
 const int DURDUR_PIN = 34;
 const int BUZZER     = 35;
@@ -111,6 +112,8 @@ void setup() {
   for (int i = 0; i < ROLE_SAYISI; i++) pinMode(rolePin[i], OUTPUT);
   tumMiknatislar(true);                        // acilista hepsi ACIK
 
+  pinMode(BASLAT_CIKIS, OUTPUT);
+  digitalWrite(BASLAT_CIKIS, LOW);
   pinMode(BASLAT_PIN, INPUT_PULLUP);
   pinMode(ZOR_PIN,    INPUT_PULLUP);
   pinMode(DURDUR_PIN, INPUT_PULLUP);
