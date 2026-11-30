@@ -1,20 +1,21 @@
 /*
-  REFLEKS MAKINESI - Arduino MEGA + 8 Role + 8 Elektromiknatis
+  REFLEKS MAKINESI - Arduino MEGA + 10 Role + 10 Elektromiknatis
 
   Mantik:
-   - Beklerken 8 miknatisin hepsi surekli ACIK (cubuklari tutar).
+   - Beklerken 10 miknatisin hepsi surekli ACIK (cubuklari tutar).
    - D50 ile D51 birbirine degdigi an oyun baslar.
    - Miknatislar rastgele sirayla, her biri bir kez, ANLIK birakilir
      ve hemen tekrar ACIK konuma doner.
-   - 8'i de birakilinca tekrar bekleme moduna doner (hepsi acik).
+   - 10'u da birakilinca tekrar bekleme moduna doner (hepsi acik).
 
   BAGLANTILAR
   Role modulleri: VCC -> 5V,  GND -> GND
   Miknatislar:    rolenin COM ve NC bacaklarina (NO bos)
-    IN1 -> D24   IN5 -> D28
-    IN2 -> D25   IN6 -> D29
-    IN3 -> D26   IN7 -> D30
-    IN4 -> D27   IN8 -> D31
+    IN1 -> D22   IN6  -> D27
+    IN2 -> D23   IN7  -> D28
+    IN3 -> D24   IN8  -> D29
+    IN4 -> D25   IN9  -> D30
+    IN5 -> D26   IN10 -> D31
 
   D50 <-> D51 kisa devre -> BASLAT (GND gerekmez, iki pin birbirine)
   D32 <-> D33 kisa devre -> ZOR,  bos = KOLAY
@@ -22,7 +23,7 @@
   D35         : buzzer (istege bagli)
 
   SERI PORT TEST (Seri Monitor 9600 baud):
-    1..8   -> o roleyi ac/kapat (cek/birak)
+    1..10  -> o roleyi ac/kapat (cek/birak)
     t      -> tum roleleri sirayla tek tek test et
     h      -> hepsini kapat (normal bekleme, miknatislar tutar)
     d      -> durum: hangi role cekili
@@ -34,8 +35,8 @@
 // ---- Ayarlar ----
 #define ROLE_AKTIF_LOW true   // Beklemede roleler cekili duruyorsa false yap.
 
-const int ROLE_SAYISI = 8;
-const int rolePin[ROLE_SAYISI] = {24, 25, 26, 27, 28, 29, 30, 31};
+const int ROLE_SAYISI = 10;
+const int rolePin[ROLE_SAYISI] = {22, 23, 24, 25, 26, 27, 28, 29, 30, 31};
 const int BASLAT_CIKIS = 50;   // surekli LOW verir
 const int BASLAT_PIN   = 51;   // 50 ile kisa devre olunca LOW okur
 const int ZOR_CIKIS    = 32;   // surekli LOW verir
@@ -138,7 +139,7 @@ void oyna() {
 // ---- Seri test ----
 void yardim() {
   Serial.println(F("\n--- KOMUTLAR ---"));
-  Serial.println(F("1..8  : o roleyi ac/kapat"));
+  Serial.println(F("1..10 : o roleyi ac/kapat"));
   Serial.println(F("t     : tum roleleri sirayla test et"));
   Serial.println(F("h     : hepsini kapat (miknatislar tutar)"));
   Serial.println(F("d     : durum"));
