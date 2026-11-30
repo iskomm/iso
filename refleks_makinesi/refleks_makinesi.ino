@@ -1,20 +1,21 @@
 /*
-  REFLEKS MAKINESI - Arduino Nano + 8 Kanal Role + 8 Elektromiknatis
+  REFLEKS MAKINESI - Arduino MEGA + 10 Role + 10 Elektromiknatis
 
   Mantik:
-   - Beklerken 8 miknatisin hepsi surekli ACIK (cubuklari tutar).
+   - Beklerken 10 miknatisin hepsi surekli ACIK (cubuklari tutar).
    - D10 -> GND kisa devre edilince oyun baslar.
    - Miknatislar rastgele sirayla, her biri bir kez, ANLIK birakilir
-     (kisa sure kapanir) ve hemen tekrar ACIK konuma doner.
-   - 8'i de birakilinca tekrar bekleme moduna doner (hepsi acik).
+     ve hemen tekrar ACIK konuma doner.
+   - 10'u da birakilinca tekrar bekleme moduna doner (hepsi acik).
 
   BAGLANTILAR
-  Role modulu:   VCC -> 5V,  GND -> GND
-  Miknatislar:   rolenin COM ve NC bacaklarina (NO bos)
-    IN1 -> D2    IN5 -> D6
-    IN2 -> D3    IN6 -> D7
-    IN3 -> D4    IN7 -> D8
-    IN4 -> D5    IN8 -> D9
+  Role modulleri: VCC -> 5V,  GND -> GND
+  Miknatislar:    rolenin COM ve NC bacaklarina (NO bos)
+    IN1 -> D22   IN6  -> D27
+    IN2 -> D23   IN7  -> D28
+    IN3 -> D24   IN8  -> D29
+    IN4 -> D25   IN9  -> D30
+    IN5 -> D26   IN10 -> D31
 
   Kisa devre pinleri (pin -> GND):
     D10 -> BASLAT
@@ -31,7 +32,8 @@
 //   role CEKMEZ -> miknatis ACIK (bekleme, akim harcamaz)
 //   role CEKER  -> miknatis BIRAKIR
 
-const int rolePin[8] = {2, 3, 4, 5, 6, 7, 8, 9};
+const int ROLE_SAYISI = 10;
+const int rolePin[ROLE_SAYISI] = {22, 23, 24, 25, 26, 27, 28, 29, 30, 31};
 const int BASLAT_PIN = 10;
 const int ORTA_PIN   = 11;
 const int ZOR_PIN    = 12;
@@ -53,7 +55,7 @@ void miknatis(int i, bool acik) {
 }
 
 void tumMiknatislar(bool acik) {
-  for (int i = 0; i < 8; i++) miknatis(i, acik);
+  for (int i = 0; i < ROLE_SAYISI; i++) miknatis(i, acik);
 }
 
 bool basili(int pin) { return digitalRead(pin) == LOW; }
@@ -82,16 +84,16 @@ void oyna() {
   if (basili(ZOR_PIN))  z = 2;
   Serial.print(F("Basladi. Zorluk: ")); Serial.println(zorlukAdi[z]);
 
-  // 8 miknatisi rastgele siraya diz (her biri bir kez)
-  int sira[8];
-  for (int i = 0; i < 8; i++) sira[i] = i;
-  for (int i = 7; i > 0; i--) {
+  // Tum miknatislari rastgele siraya diz (her biri bir kez)
+  int sira[ROLE_SAYISI];
+  for (int i = 0; i < ROLE_SAYISI; i++) sira[i] = i;
+  for (int i = ROLE_SAYISI - 1; i > 0; i--) {
     int j = random(i + 1);
     int g = sira[i]; sira[i] = sira[j]; sira[j] = g;
   }
 
   bip(2000, 200);
-  for (int k = 0; k < 8; k++) {
+  for (int k = 0; k < ROLE_SAYISI; k++) {
     if (bekleVeKontrol(random(araMin[z], araMax[z] + 1))) {
       Serial.println(F("Durduruldu."));
       break;
@@ -110,7 +112,7 @@ void oyna() {
 
 void setup() {
   tumMiknatislar(true);                        // once seviyeyi yaz: acilista role cekmesin
-  for (int i = 0; i < 8; i++) pinMode(rolePin[i], OUTPUT);
+  for (int i = 0; i < ROLE_SAYISI; i++) pinMode(rolePin[i], OUTPUT);
   tumMiknatislar(true);                        // acilista hepsi ACIK
 
   pinMode(BASLAT_PIN, INPUT_PULLUP);
@@ -120,7 +122,7 @@ void setup() {
   pinMode(BUZZER, OUTPUT);
 
   Serial.begin(9600);
-  randomSeed(analogRead(A6) ^ (analogRead(A7) << 3) ^ micros());  // A6/A7 bos kalsin
+  randomSeed(analogRead(A8) ^ (analogRead(A9) << 3) ^ micros());  // A8/A9 bos kalsin
   Serial.println(F("REFLEKS MAKINESI hazir. Baslatmak icin D10 -> GND"));
 }
 
