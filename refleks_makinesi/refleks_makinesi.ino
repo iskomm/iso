@@ -3,7 +3,7 @@
 
   Mantik:
    - Beklerken 10 miknatisin hepsi surekli ACIK (cubuklari tutar).
-   - D32 -> GND kisa devre edilince oyun baslar.
+   - D30 -> GND kisa devre edilince oyun baslar.
    - Miknatislar rastgele sirayla, her biri bir kez, ANLIK birakilir
      ve hemen tekrar ACIK konuma doner.
    - 10'u da birakilinca tekrar bekleme moduna doner (hepsi acik).
@@ -11,19 +11,20 @@
   BAGLANTILAR
   Role modulleri: VCC -> 5V,  GND -> GND
   Miknatislar:    rolenin COM ve NC bacaklarina (NO bos)
-    IN1 -> D22   IN6  -> D27
-    IN2 -> D23   IN7  -> D28
-    IN3 -> D24   IN8  -> D29
-    IN4 -> D25   IN9  -> D30
-    IN5 -> D26   IN10 -> D31
+    IN1 -> D20   IN6  -> D25
+    IN2 -> D21   IN7  -> D26
+    IN3 -> D22   IN8  -> D27
+    IN4 -> D23   IN9  -> D28
+    IN5 -> D24   IN10 -> D29
+  (PWM pinleri kullanilmiyor)
 
   Kisa devre pinleri (pin -> GND):
-    D32 -> BASLAT
-    D33 -> ORTA zorluk   (baslatirken GND'de ise)
-    D34 -> ZOR zorluk    (baslatirken GND'de ise)
-    D33 ve D34 bos       -> KOLAY
-    D35 -> oyunu durdur, hepsi tekrar acik
-  D36 -> buzzer (istege bagli)
+    D30 -> BASLAT
+    D31 -> ORTA zorluk   (baslatirken GND'de ise)
+    D32 -> ZOR zorluk    (baslatirken GND'de ise)
+    D31 ve D32 bos       -> KOLAY
+    D33 -> oyunu durdur, hepsi tekrar acik
+  D34 -> buzzer (istege bagli)
 */
 
 // ---- Ayarlar ----
@@ -33,12 +34,12 @@
 //   role CEKER  -> miknatis BIRAKIR
 
 const int ROLE_SAYISI = 10;
-const int rolePin[ROLE_SAYISI] = {22, 23, 24, 25, 26, 27, 28, 29, 30, 31};
-const int BASLAT_PIN = 32;
-const int ORTA_PIN   = 33;
-const int ZOR_PIN    = 34;
-const int DURDUR_PIN = 35;
-const int BUZZER     = 36;
+const int rolePin[ROLE_SAYISI] = {20, 21, 22, 23, 24, 25, 26, 27, 28, 29};
+const int BASLAT_PIN = 30;
+const int ORTA_PIN   = 31;
+const int ZOR_PIN    = 32;
+const int DURDUR_PIN = 33;
+const int BUZZER     = 34;
 
 const unsigned long BIRAKMA_MS = 150;   // miknatisin kapali kaldigi sure (cubuk dussun diye)
 
@@ -107,7 +108,7 @@ void oyna() {
 
   tumMiknatislar(true);
   bip(1000, 300);
-  Serial.println(F("Bitti. Cubuklari yerine tak, tekrar baslatmak icin D32."));
+  Serial.println(F("Bitti. Cubuklari yerine tak, tekrar baslatmak icin D30."));
 }
 
 void setup() {
@@ -123,13 +124,13 @@ void setup() {
 
   Serial.begin(9600);
   randomSeed(micros());
-  Serial.println(F("REFLEKS MAKINESI hazir. Baslatmak icin D32 -> GND"));
+  Serial.println(F("REFLEKS MAKINESI hazir. Baslatmak icin D30 -> GND"));
 }
 
 void loop() {
   tumMiknatislar(true);                        // bekleme: hepsi surekli acik
   if (kararliBasili(BASLAT_PIN)) {
-    while (basili(BASLAT_PIN)) {}              // D32 birakilana kadar bekle
+    while (basili(BASLAT_PIN)) {}              // D30 birakilana kadar bekle
     randomSeed(micros());                      // her oyun farkli sira
     oyna();
   }
