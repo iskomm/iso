@@ -23,7 +23,7 @@
   D35         : buzzer (istege bagli)
 
   SERI PORT TEST (Seri Monitor 9600 baud):
-    1..10  -> o roleyi ac/kapat (cek/birak)
+    r1..r10 -> o roleyi ac/kapat (ornek: r4)
     t      -> tum roleleri sirayla tek tek test et
     h      -> hepsini kapat (normal bekleme, miknatislar tutar)
     d      -> durum: hangi role cekili
@@ -139,7 +139,7 @@ void oyna() {
 // ---- Seri test ----
 void yardim() {
   Serial.println(F("\n--- KOMUTLAR ---"));
-  Serial.println(F("1..10 : o roleyi ac/kapat"));
+  Serial.println(F("r1..r10: o roleyi ac/kapat (ornek: r4)"));
   Serial.println(F("t     : tum roleleri sirayla test et"));
   Serial.println(F("h     : hepsini kapat (miknatislar tutar)"));
   Serial.println(F("d     : durum"));
@@ -157,12 +157,20 @@ void durum() {
   Serial.println();
 }
 
+// "R4 (D25) CEKTI" gibi yazar
+void roleYaz(int i) {
+  Serial.print('R'); Serial.print(i + 1);
+  Serial.print(F(" (D")); Serial.print(rolePin[i]); Serial.print(F(")"));
+  if (cekili[i]) Serial.println(F(" CEKTI (miknatis birakti)"));
+  else           Serial.println(F(" BIRAKTI (miknatis tutuyor)"));
+}
+
 void siraliTest() {
   Serial.println(F("Sirali test basladi..."));
   tumMiknatislar(true);
   for (int i = 0; i < ROLE_SAYISI; i++) {
-    Serial.print(F("Role ")); Serial.print(i + 1); Serial.println(F(" CEKTI"));
     roleCek(i, true);
+    roleYaz(i);
     bip(1500, 80);
     delay(TEST_MS);
     roleCek(i, false);
@@ -174,12 +182,12 @@ void siraliTest() {
 void komutIsle(const String& k) {
   if (k.length() == 0) return;
 
-  int n = k.toInt();
+  // "r4" ya da "4" -> 4. roleyi ac/kapat
+  String sayi = (k.charAt(0) == 'r') ? k.substring(1) : k;
+  int n = sayi.toInt();
   if (n >= 1 && n <= ROLE_SAYISI) {
     roleCek(n - 1, !cekili[n - 1]);
-    Serial.print(F("Role ")); Serial.print(n);
-    if (cekili[n - 1]) Serial.println(F(" CEKTI (miknatis birakti)"));
-    else               Serial.println(F(" BIRAKTI (miknatis tutuyor)"));
+    roleYaz(n - 1);
     return;
   }
   if (k == "t") { siraliTest(); return; }
