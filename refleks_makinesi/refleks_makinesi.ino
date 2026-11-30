@@ -18,12 +18,11 @@
     IN5 -> D26   IN10 -> D31
 
   Kisa devre pinleri (pin -> GND):
-    D32 -> BASLAT
-    D33 -> ORTA zorluk   (baslatirken GND'de ise)
-    D34 -> ZOR zorluk    (baslatirken GND'de ise)
-    D33 ve D34 bos       -> KOLAY
-    D35 -> oyunu durdur, hepsi tekrar acik
-  D36 -> buzzer (istege bagli)
+    D32 -> BASLAT butonu
+    D33 -> ZORLUK: GND'ye kisa devre = ZOR, bos = KOLAY
+    D34 -> DURDUR butonu (hepsi tekrar acik)
+  D35 -> buzzer (istege bagli)
+  Butonlarin bir bacagi pine, diger bacagi GND'ye.
 */
 
 // ---- Ayarlar ----
@@ -35,17 +34,16 @@
 const int ROLE_SAYISI = 10;
 const int rolePin[ROLE_SAYISI] = {22, 23, 24, 25, 26, 27, 28, 29, 30, 31};
 const int BASLAT_PIN = 32;
-const int ORTA_PIN   = 33;
-const int ZOR_PIN    = 34;
-const int DURDUR_PIN = 35;
-const int BUZZER     = 36;
+const int ZOR_PIN    = 33;
+const int DURDUR_PIN = 34;
+const int BUZZER     = 35;
 
 const unsigned long BIRAKMA_MS = 150;   // miknatisin kapali kaldigi sure (cubuk dussun diye)
 
-// Iki birakma arasindaki rastgele bekleme (ms)    KOLAY  ORTA   ZOR
-const unsigned long araMin[3] =                   {1500,  800,   300};
-const unsigned long araMax[3] =                   {3000,  2000,  1200};
-const char* zorlukAdi[3] = {"KOLAY", "ORTA", "ZOR"};
+// Iki birakma arasindaki rastgele bekleme (ms)    KOLAY  ZOR
+const unsigned long araMin[2] =                   {1500,  300};
+const unsigned long araMax[2] =                   {3000,  1200};
+const char* zorlukAdi[2] = {"KOLAY", "ZOR"};
 
 // ---- Yardimci ----
 void miknatis(int i, bool acik) {
@@ -79,9 +77,7 @@ bool bekleVeKontrol(unsigned long ms) {
 
 // ---- Oyun ----
 void oyna() {
-  int z = 0;                                   // KOLAY
-  if (basili(ORTA_PIN)) z = 1;
-  if (basili(ZOR_PIN))  z = 2;
+  int z = basili(ZOR_PIN) ? 1 : 0;            // kisa devre = ZOR, bos = KOLAY
   Serial.print(F("Basladi. Zorluk: ")); Serial.println(zorlukAdi[z]);
 
   // Tum miknatislari rastgele siraya diz (her biri bir kez)
@@ -116,7 +112,6 @@ void setup() {
   tumMiknatislar(true);                        // acilista hepsi ACIK
 
   pinMode(BASLAT_PIN, INPUT_PULLUP);
-  pinMode(ORTA_PIN,   INPUT_PULLUP);
   pinMode(ZOR_PIN,    INPUT_PULLUP);
   pinMode(DURDUR_PIN, INPUT_PULLUP);
   pinMode(BUZZER, OUTPUT);
