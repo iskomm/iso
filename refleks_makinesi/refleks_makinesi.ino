@@ -3,7 +3,7 @@
 
   Mantik:
    - Beklerken 10 miknatisin hepsi surekli ACIK (cubuklari tutar).
-   - D50 ile D51 kisa devre edilince oyun baslar.
+   - D50 ile D51 birbirine degdigi an oyun baslar.
    - Miknatislar rastgele sirayla, her biri bir kez, ANLIK birakilir
      ve hemen tekrar ACIK konuma doner.
    - 10'u da birakilinca tekrar bekleme moduna doner (hepsi acik).
@@ -17,41 +17,51 @@
     IN4 -> D25   IN9  -> D30
     IN5 -> D26   IN10 -> D31
 
-  Kisa devre pinleri (pin -> GND):
-    D50 <-> D51 kisa devre -> BASLAT (GND gerekmez, iki pin birbirine)
-    D33 -> ZORLUK: GND'ye kisa devre = ZOR, bos = KOLAY
-    D34 -> DURDUR butonu (hepsi tekrar acik)
-  D35 -> buzzer (istege bagli)
-  Butonlarin bir bacagi pine, diger bacagi GND'ye.
+  D50 <-> D51 kisa devre -> BASLAT (GND gerekmez, iki pin birbirine)
+  D33 -> GND  : ZOR,  bos = KOLAY
+  D34 -> GND  : DURDUR
+  D35         : buzzer (istege bagli)
+
+  SERI PORT TEST (Seri Monitor 9600 baud):
+    1..10  -> o roleyi ac/kapat (cek/birak)
+    t      -> tum roleleri sirayla tek tek test et
+    h      -> hepsini kapat (normal bekleme, miknatislar tutar)
+    d      -> durum: hangi role cekili
+    b      -> oyunu baslat
+    x      -> oyun sirasinda durdur
+    ?      -> yardim
 */
 
 // ---- Ayarlar ----
-#define ROLE_AKTIF_LOW true   // Cogu role modulu LOW ile ceker. Ters calisirsa false yap.
-// Miknatislar rolenin NC (normalde kapali) kontagina bagli:
-//   role CEKMEZ -> miknatis ACIK (bekleme, akim harcamaz)
-//   role CEKER  -> miknatis BIRAKIR
+#define ROLE_AKTIF_LOW true   // Beklemede roleler cekili duruyorsa false yap.
 
 const int ROLE_SAYISI = 10;
 const int rolePin[ROLE_SAYISI] = {22, 23, 24, 25, 26, 27, 28, 29, 30, 31};
 const int BASLAT_CIKIS = 50;   // surekli LOW verir
 const int BASLAT_PIN   = 51;   // 50 ile kisa devre olunca LOW okur
-const int ZOR_PIN    = 33;
-const int DURDUR_PIN = 34;
-const int BUZZER     = 35;
+const int ZOR_PIN      = 33;
+const int DURDUR_PIN   = 34;
+const int BUZZER       = 35;
 
-const unsigned long BIRAKMA_MS = 150;   // miknatisin kapali kaldigi sure (cubuk dussun diye)
+const unsigned long BIRAKMA_MS = 150;   // miknatisin kapali kalma suresi
+const unsigned long TEST_MS    = 500;   // 't' testinde her role cekili kalma suresi
 
-// Iki birakma arasindaki rastgele bekleme (ms)    KOLAY  ZOR
-const unsigned long araMin[2] =                   {1500,  300};
-const unsigned long araMax[2] =                   {3000,  1200};
+// Iki birakma arasindaki rastgele bekleme (ms)  KOLAY  ZOR
+const unsigned long araMin[2] =                 {1500,  300};
+const unsigned long araMax[2] =                 {3000,  1200};
 const char* zorlukAdi[2] = {"KOLAY", "ZOR"};
 
+bool cekili[ROLE_SAYISI];   // role bobini cekili mi (cekili = miknatis birakti)
+
 // ---- Yardimci ----
-void miknatis(int i, bool acik) {
-  bool bobin = !acik;                          // NC: miknatis acik = role bobini kapali
-  bool seviye = ROLE_AKTIF_LOW ? !bobin : bobin;
+void roleCek(int i, bool cek) {
+  cekili[i] = cek;
+  bool seviye = ROLE_AKTIF_LOW ? !cek : cek;
   digitalWrite(rolePin[i], seviye ? HIGH : LOW);
 }
+
+// NC baglanti: miknatis acik = role cekmez
+void miknatis(int i, bool acik) { roleCek(i, !acik); }
 
 void tumMiknatislar(bool acik) {
   for (int i = 0; i < ROLE_SAYISI; i++) miknatis(i, acik);
@@ -67,18 +77,30 @@ bool kararliBasili(int pin) {
 
 void bip(int f, int t) { tone(BUZZER, f, t); }
 
-// Bekleme suresince durdur pinine bakar. Durdurulursa true doner.
+// Seri porttan bir satir okur (satir sonu olsa da olmasa da calisir)
+String komutOku() {
+  if (!Serial.available()) return "";
+  String s = Serial.readStringUntil('\n');
+  s.trim();
+  s.toLowerCase();
+  return s;
+}
+
+// Bekleme suresince durdur pinine ve seri 'x' komutuna bakar.
 bool bekleVeKontrol(unsigned long ms) {
   unsigned long t0 = millis();
   while (millis() - t0 < ms) {
     if (kararliBasili(DURDUR_PIN)) return true;
+    if (Serial.available() && komutOku() == "x") return true;
   }
   return false;
 }
 
 // ---- Oyun ----
 void oyna() {
-  int z = basili(ZOR_PIN) ? 1 : 0;            // kisa devre = ZOR, bos = KOLAY
+  tumMiknatislar(true);                   // testten kalan cekili role olmasin
+  randomSeed(micros());                   // her oyun farkli sira
+  int z = basili(ZOR_PIN) ? 1 : 0;        // kisa devre = ZOR, bos = KOLAY
   Serial.print(F("Basladi. Zorluk: ")); Serial.println(zorlukAdi[z]);
 
   // Tum miknatislari rastgele siraya diz (her biri bir kez)
@@ -96,21 +118,76 @@ void oyna() {
       break;
     }
     int m = sira[k];
-    miknatis(m, false);                        // anlik birak
+    miknatis(m, false);                   // anlik birak
     Serial.print(F("Birakildi: ")); Serial.println(m + 1);
     delay(BIRAKMA_MS);
-    miknatis(m, true);                         // hemen eski konuma (acik)
+    miknatis(m, true);                    // hemen tekrar tut
   }
 
   tumMiknatislar(true);
   bip(1000, 300);
-  Serial.println(F("Bitti. Cubuklari yerine tak, tekrar baslatmak icin D50-D51 kisa devre."));
+  Serial.println(F("Bitti. Tekrar icin D50-D51 degdir ya da 'b' yaz."));
+}
+
+// ---- Seri test ----
+void yardim() {
+  Serial.println(F("\n--- KOMUTLAR ---"));
+  Serial.println(F("1..10 : o roleyi ac/kapat"));
+  Serial.println(F("t     : tum roleleri sirayla test et"));
+  Serial.println(F("h     : hepsini kapat (miknatislar tutar)"));
+  Serial.println(F("d     : durum"));
+  Serial.println(F("b     : oyunu baslat"));
+  Serial.println(F("x     : oyunu durdur"));
+}
+
+void durum() {
+  Serial.print(F("Cekili roleler: "));
+  bool hic = true;
+  for (int i = 0; i < ROLE_SAYISI; i++) {
+    if (cekili[i]) { Serial.print(i + 1); Serial.print(' '); hic = false; }
+  }
+  if (hic) Serial.print(F("yok (hepsi bekleme konumunda)"));
+  Serial.println();
+}
+
+void siraliTest() {
+  Serial.println(F("Sirali test basladi..."));
+  tumMiknatislar(true);
+  for (int i = 0; i < ROLE_SAYISI; i++) {
+    Serial.print(F("Role ")); Serial.print(i + 1); Serial.println(F(" CEKTI"));
+    roleCek(i, true);
+    bip(1500, 80);
+    delay(TEST_MS);
+    roleCek(i, false);
+    delay(200);
+  }
+  Serial.println(F("Test bitti."));
+}
+
+void komutIsle(const String& k) {
+  if (k.length() == 0) return;
+
+  int n = k.toInt();
+  if (n >= 1 && n <= ROLE_SAYISI) {
+    roleCek(n - 1, !cekili[n - 1]);
+    Serial.print(F("Role ")); Serial.print(n);
+    if (cekili[n - 1]) Serial.println(F(" CEKTI (miknatis birakti)"));
+    else               Serial.println(F(" BIRAKTI (miknatis tutuyor)"));
+    return;
+  }
+  if (k == "t") { siraliTest(); return; }
+  if (k == "h") { tumMiknatislar(true); Serial.println(F("Hepsi kapali, miknatislar tutuyor.")); return; }
+  if (k == "d") { durum(); return; }
+  if (k == "b") { oyna(); return; }
+  if (k == "?") { yardim(); return; }
+  Serial.print(F("Bilinmeyen komut: ")); Serial.println(k);
+  yardim();
 }
 
 void setup() {
-  tumMiknatislar(true);                        // once seviyeyi yaz: acilista role cekmesin
+  tumMiknatislar(true);                   // acilista role cekmesin
   for (int i = 0; i < ROLE_SAYISI; i++) pinMode(rolePin[i], OUTPUT);
-  tumMiknatislar(true);                        // acilista hepsi ACIK
+  tumMiknatislar(true);                   // hepsi ACIK
 
   pinMode(BASLAT_CIKIS, OUTPUT);
   digitalWrite(BASLAT_CIKIS, LOW);
@@ -120,18 +197,20 @@ void setup() {
   pinMode(BUZZER, OUTPUT);
 
   Serial.begin(9600);
-  randomSeed(micros());
-  Serial.println(F("REFLEKS MAKINESI hazir. Baslatmak icin D50-D51 kisa devre"));
+  Serial.setTimeout(50);
+  Serial.println(F("Hazir. Baslatmak icin D50-D51 degdir."));
+  yardim();
 }
 
 bool serbest = true;   // onceki oyundan beri D50-D51 ayrildi mi
 
 void loop() {
-  tumMiknatislar(true);                        // bekleme: hepsi surekli acik
+  // Seri port komutlari. Elle cekilen role, komutla kapatilana kadar kalir.
+  komutIsle(komutOku());
+
   if (!basili(BASLAT_PIN)) serbest = true;
-  if (serbest && kararliBasili(BASLAT_PIN)) {  // degdigi an basla
-    serbest = false;                           // ayrilmadan tekrar baslamasin
-    randomSeed(micros());                      // her oyun farkli sira
+  if (serbest && kararliBasili(BASLAT_PIN)) {   // degdigi an basla
+    serbest = false;                            // ayrilmadan tekrar baslamasin
     oyna();
   }
 }
