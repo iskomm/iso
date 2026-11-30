@@ -124,10 +124,13 @@ void setup() {
   Serial.println(F("REFLEKS MAKINESI hazir. Baslatmak icin D50-D51 kisa devre"));
 }
 
+bool serbest = true;   // onceki oyundan beri D50-D51 ayrildi mi
+
 void loop() {
   tumMiknatislar(true);                        // bekleme: hepsi surekli acik
-  if (kararliBasili(BASLAT_PIN)) {
-    while (basili(BASLAT_PIN)) {}              // D50-D51 ayrilana kadar bekle
+  if (!basili(BASLAT_PIN)) serbest = true;
+  if (serbest && kararliBasili(BASLAT_PIN)) {  // degdigi an basla
+    serbest = false;                           // ayrilmadan tekrar baslamasin
     randomSeed(micros());                      // her oyun farkli sira
     oyna();
   }
