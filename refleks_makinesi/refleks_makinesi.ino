@@ -110,6 +110,7 @@ void oyna() {
     return;
   }
   for (int k = 0; k < ROLE_SAYISI; k++) {
+    z = basili(ZOR_PIN) ? 1 : 0;          // oyun sirasinda da degistirilebilir
     if (bekleVeKontrol(random(araMin[z], araMax[z] + 1))) {
       Serial.println(F("Durduruldu."));
       break;
@@ -197,9 +198,26 @@ void setup() {
 }
 
 bool serbest = true;
+int sonZorluk = -1;
+
+// D32-D33 kisa devre olunca / ayrilinca ekrana yaz ve bip
+void zorlukKontrol() {
+  int z = basili(ZOR_PIN) ? 1 : 0;
+  if (z != sonZorluk) {
+    delay(30);
+    z = basili(ZOR_PIN) ? 1 : 0;
+    if (z != sonZorluk) {
+      sonZorluk = z;
+      Serial.print(F("Zorluk: ")); Serial.println(zorlukAdi[z]);
+      if (z == 1) { bip(2500, 100); delay(150); bip(2500, 100); }
+      else        { bip(1200, 150); }
+    }
+  }
+}
 
 void loop() {
   komutIsle(komutOku());
+  zorlukKontrol();
   if (!basili(BASLAT_PIN)) serbest = true;
   if (serbest && kararliBasili(BASLAT_PIN)) {
     serbest = false;
