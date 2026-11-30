@@ -3,7 +3,7 @@
 
   Mantik:
    - Beklerken 10 miknatisin hepsi surekli ACIK (cubuklari tutar).
-   - D10 -> GND kisa devre edilince oyun baslar.
+   - D32 -> GND kisa devre edilince oyun baslar.
    - Miknatislar rastgele sirayla, her biri bir kez, ANLIK birakilir
      ve hemen tekrar ACIK konuma doner.
    - 10'u da birakilinca tekrar bekleme moduna doner (hepsi acik).
@@ -18,12 +18,12 @@
     IN5 -> D26   IN10 -> D31
 
   Kisa devre pinleri (pin -> GND):
-    D10 -> BASLAT
-    D11 -> ORTA zorluk   (baslatirken GND'de ise)
-    D12 -> ZOR zorluk    (baslatirken GND'de ise)
-    D11 ve D12 bos       -> KOLAY
-    A5  -> oyunu durdur, hepsi tekrar acik
-  D13 -> buzzer (istege bagli)
+    D32 -> BASLAT
+    D33 -> ORTA zorluk   (baslatirken GND'de ise)
+    D34 -> ZOR zorluk    (baslatirken GND'de ise)
+    D33 ve D34 bos       -> KOLAY
+    D35 -> oyunu durdur, hepsi tekrar acik
+  D36 -> buzzer (istege bagli)
 */
 
 // ---- Ayarlar ----
@@ -34,11 +34,11 @@
 
 const int ROLE_SAYISI = 10;
 const int rolePin[ROLE_SAYISI] = {22, 23, 24, 25, 26, 27, 28, 29, 30, 31};
-const int BASLAT_PIN = 10;
-const int ORTA_PIN   = 11;
-const int ZOR_PIN    = 12;
-const int DURDUR_PIN = A5;
-const int BUZZER     = 13;
+const int BASLAT_PIN = 32;
+const int ORTA_PIN   = 33;
+const int ZOR_PIN    = 34;
+const int DURDUR_PIN = 35;
+const int BUZZER     = 36;
 
 const unsigned long BIRAKMA_MS = 150;   // miknatisin kapali kaldigi sure (cubuk dussun diye)
 
@@ -107,7 +107,7 @@ void oyna() {
 
   tumMiknatislar(true);
   bip(1000, 300);
-  Serial.println(F("Bitti. Cubuklari yerine tak, tekrar baslatmak icin D10."));
+  Serial.println(F("Bitti. Cubuklari yerine tak, tekrar baslatmak icin D32."));
 }
 
 void setup() {
@@ -122,14 +122,14 @@ void setup() {
   pinMode(BUZZER, OUTPUT);
 
   Serial.begin(9600);
-  randomSeed(analogRead(A8) ^ (analogRead(A9) << 3) ^ micros());  // A8/A9 bos kalsin
-  Serial.println(F("REFLEKS MAKINESI hazir. Baslatmak icin D10 -> GND"));
+  randomSeed(micros());
+  Serial.println(F("REFLEKS MAKINESI hazir. Baslatmak icin D32 -> GND"));
 }
 
 void loop() {
   tumMiknatislar(true);                        // bekleme: hepsi surekli acik
   if (kararliBasili(BASLAT_PIN)) {
-    while (basili(BASLAT_PIN)) {}              // D10 birakilana kadar bekle
+    while (basili(BASLAT_PIN)) {}              // D32 birakilana kadar bekle
     randomSeed(micros());                      // her oyun farkli sira
     oyna();
   }
