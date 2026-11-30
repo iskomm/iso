@@ -1,5 +1,5 @@
 // REFLEKS MAKINESI - MEGA + 10 Role (miknatislar NC bacakta)
-// Roleler D22-D31 | BASLAT: D50-D51 | ZOR: D32-D33 | DURDUR: D34-GND | Buzzer: D35
+// Roleler D22-D31 | BASLAT: D50-D51 | ZOR: D37-D38 | DURDUR: D34-GND | Buzzer: D35
 // Seri (9600): r1..r10 ac/kapat, t test, h hepsini kapat, d durum, b baslat, x durdur
 
 #define ROLE_AKTIF_LOW true
@@ -8,8 +8,8 @@ const int ROLE_SAYISI = 10;
 const int rolePin[ROLE_SAYISI] = {22, 23, 24, 25, 26, 27, 28, 29, 30, 31};
 const int BASLAT_CIKIS = 50;
 const int BASLAT_PIN   = 51;
-const int ZOR_CIKIS    = 32;
-const int ZOR_PIN      = 33;
+const int ZOR_CIKIS    = 37;
+const int ZOR_PIN      = 38;
 const int DURDUR_PIN   = 34;
 const int BUZZER       = 35;
 
