@@ -44,7 +44,8 @@ const int DURDUR_PIN   = 34;
 const int BUZZER       = 35;
 
 const unsigned long BIRAKMA_MS = 150;   // miknatisin kapali kalma suresi
-const unsigned long TEST_MS    = 500;   // 't' testinde her role cekili kalma suresi
+const unsigned long TEST_MS    = 500;
+const unsigned long BASLAMA_BOSLUK_MS = 2000;   // baslattiktan sonra ilk birakmaya kadar bekleme   // 't' testinde her role cekili kalma suresi
 
 // Iki birakma arasindaki rastgele bekleme (ms)  KOLAY  ZOR
 const unsigned long araMin[2] =                 {1500,  300};
@@ -112,6 +113,11 @@ void oyna() {
   }
 
   bip(2000, 200);
+  if (bekleVeKontrol(BASLAMA_BOSLUK_MS)) {     // 2 saniye bosluk
+    Serial.println(F("Durduruldu."));
+    tumMiknatislar(true);
+    return;
+  }
   for (int k = 0; k < ROLE_SAYISI; k++) {
     if (bekleVeKontrol(random(araMin[z], araMax[z] + 1))) {
       Serial.println(F("Durduruldu."));
