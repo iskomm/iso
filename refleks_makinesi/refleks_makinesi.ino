@@ -18,7 +18,7 @@
     IN5 -> D26   IN10 -> D31
 
   D50 <-> D51 kisa devre -> BASLAT (GND gerekmez, iki pin birbirine)
-  D33 -> GND  : ZOR,  bos = KOLAY
+  D32 <-> D33 kisa devre -> ZOR,  bos = KOLAY
   D34 -> GND  : DURDUR
   D35         : buzzer (istege bagli)
 
@@ -39,7 +39,8 @@ const int ROLE_SAYISI = 10;
 const int rolePin[ROLE_SAYISI] = {22, 23, 24, 25, 26, 27, 28, 29, 30, 31};
 const int BASLAT_CIKIS = 50;   // surekli LOW verir
 const int BASLAT_PIN   = 51;   // 50 ile kisa devre olunca LOW okur
-const int ZOR_PIN      = 33;
+const int ZOR_CIKIS    = 32;   // surekli LOW verir
+const int ZOR_PIN      = 33;   // 32 ile kisa devre olunca ZOR
 const int DURDUR_PIN   = 34;
 const int BUZZER       = 35;
 
@@ -100,7 +101,7 @@ bool bekleVeKontrol(unsigned long ms) {
 void oyna() {
   tumMiknatislar(true);                   // testten kalan cekili role olmasin
   randomSeed(micros());                   // her oyun farkli sira
-  int z = basili(ZOR_PIN) ? 1 : 0;        // kisa devre = ZOR, bos = KOLAY
+  int z = basili(ZOR_PIN) ? 1 : 0;        // D32-D33 kisa devre = ZOR, bos = KOLAY
   Serial.print(F("Basladi. Zorluk: ")); Serial.println(zorlukAdi[z]);
 
   // Tum miknatislari rastgele siraya diz (her biri bir kez)
@@ -192,6 +193,8 @@ void setup() {
   pinMode(BASLAT_CIKIS, OUTPUT);
   digitalWrite(BASLAT_CIKIS, LOW);
   pinMode(BASLAT_PIN, INPUT_PULLUP);
+  pinMode(ZOR_CIKIS, OUTPUT);
+  digitalWrite(ZOR_CIKIS, LOW);
   pinMode(ZOR_PIN,    INPUT_PULLUP);
   pinMode(DURDUR_PIN, INPUT_PULLUP);
   pinMode(BUZZER, OUTPUT);
