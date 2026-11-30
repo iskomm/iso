@@ -104,7 +104,7 @@ void oyna() {
 
   tumMiknatislar(true);
   bip(1000, 300);
-  Serial.println(F("Bitti. Cubuklari yerine tak, tekrar baslatmak icin D32."));
+  Serial.println(F("Bitti. Cubuklari yerine tak, tekrar baslatmak icin D50-D51 kisa devre."));
 }
 
 void setup() {
@@ -121,13 +121,13 @@ void setup() {
 
   Serial.begin(9600);
   randomSeed(micros());
-  Serial.println(F("REFLEKS MAKINESI hazir. Baslatmak icin D32 -> GND"));
+  Serial.println(F("REFLEKS MAKINESI hazir. Baslatmak icin D50-D51 kisa devre"));
 }
 
 void loop() {
   tumMiknatislar(true);                        // bekleme: hepsi surekli acik
   if (kararliBasili(BASLAT_PIN)) {
-    while (basili(BASLAT_PIN)) {}              // D32 birakilana kadar bekle
+    while (basili(BASLAT_PIN)) {}              // D50-D51 ayrilana kadar bekle
     randomSeed(micros());                      // her oyun farkli sira
     oyna();
   }
