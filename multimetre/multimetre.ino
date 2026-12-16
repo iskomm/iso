@@ -7,8 +7,8 @@
   Modu butonla (veya telefondan) seç, aynı problar o cihaz gibi davransın.
 
   Donanım : ESP32 DevKit V1, ADS1220 (24-bit ADC), OPA2333 tampon, TLV3201 karşılaştırıcı,
-            sinyal rölesi, INA226 (akım), SSD1306 OLED, 2 buton, aktif buzzer.
-  Şema    : multimetre/sema/  (EasyEDA'ya KiCad olarak içe aktarılır)
+            sinyal rölesi, INA226 (akım, kart üzerinde çip), SSD1306 OLED, 2 buton, aktif buzzer.
+  Şema    : multimetre/kicad/  (EasyEDA'ya KiCad olarak içe aktarılır)
   Kütüphane: Adafruit SSD1306 + Adafruit GFX (ADS1220/INA226 sürücüsü kodun içinde)
 
   UYARI: Düşük gerilimli DC devreler içindir (en fazla 30 V). ŞEBEKEYE (220 V) BAĞLAMAYIN.
@@ -45,7 +45,7 @@ constexpr float V_RATIO    = (V_DIV_TOP + V_DIV_BOT) / V_DIV_BOT;   // ≈ 20.6
 constexpr float R_DIV      = V_DIV_TOP + V_DIV_BOT;                 // girişe paralel 10.51 MΩ
 constexpr float V_MAX      = 30.0f;
 constexpr float RREF_NOM[4] = {1000.0f, 10000.0f, 100000.0f, 1000000.0f};
-constexpr float SHUNT_OHM  = 0.1f;      // INA226 modül şöntü (R100)
+constexpr float SHUNT_OHM  = 0.1f;      // kart üzerindeki şönt R13 (0.1 Ω 2512)
 constexpr float CMP_K      = 0.5f;      // karşılaştırıcı eşiği = Vdd * 10k/(10k+10k)
 constexpr float R_MAX      = 40e6f;
 

@@ -302,6 +302,42 @@ def import_ses(board, ses_path):
     return ntrk, nvia
 
 
+def keepout_circle(board, cx, cy, r):
+    import math
+    kz = pcbnew.ZONE(board)
+    kz.SetIsRuleArea(True)
+    kz.SetDoNotAllowCopperPour(True); kz.SetDoNotAllowTracks(False); kz.SetDoNotAllowVias(True)
+    kz.SetDoNotAllowPads(False); kz.SetDoNotAllowFootprints(False)
+    cu = pcbnew.LSET(); cu.AddLayer(pcbnew.F_Cu); cu.AddLayer(pcbnew.B_Cu)
+    kz.SetLayerSet(cu)
+    o = kz.Outline(); o.NewOutline()
+    for k in range(24):
+        ang = 2 * math.pi * k / 24
+        o.Append(int(cx + r * math.cos(ang)), int(cy + r * math.sin(ang)))
+    board.Add(kz)
+
+
+def finish(board=None):
+    """Son adım: kaplamasız delik çevresi bakır yasağı, değerleri şemayla eşitle, dolgu, DRC."""
+    if board is None:
+        board = pcbnew.LoadBoard(PCB_PATH)
+    vals = {p["ref"]: p["val"] for p in sema_uret.P}
+    for fp in board.GetFootprints():
+        if fp.GetReference() in vals:
+            fp.SetValue(vals[fp.GetReference()])
+        if fp.GetReference().startswith("H"):
+            continue                                   # montaj deliklerinin yasağı zaten var
+        for pad in fp.Pads():
+            if pad.GetAttribute() == pcbnew.PAD_ATTRIB_NPTH:
+                pos = pad.GetPosition()
+                keepout_circle(board, pos.x, pos.y, pad.GetDrillSize().x / 2 + mm(0.6))
+    pcbnew.ZONE_FILLER(board).Fill(board.Zones())
+    pcbnew.SaveBoard(PCB_PATH, board)
+    rpt = os.path.join(HERE, "drc_rapor.txt")
+    pcbnew.WriteDRCReport(board, rpt, pcbnew.EDA_UNITS_MILLIMETRES, True)
+    print("DRC raporu:", rpt)
+
+
 def route(fr_jar):
     board = build_board()
     dsn = os.path.join(HERE, "multimetre.dsn")
@@ -318,18 +354,16 @@ def route(fr_jar):
     ntrk, nvia = import_ses(board, ses)
     print(f"{ntrk} iz parçası, {nvia} via içe aktarıldı")
     add_gnd_zones(board)
-    pcbnew.ZONE_FILLER(board).Fill(board.Zones())
-    pcbnew.SaveBoard(PCB_PATH, board)
-    rpt = os.path.join(HERE, "drc_rapor.txt")
-    pcbnew.WriteDRCReport(board, rpt, pcbnew.EDA_UNITS_MILLIMETRES, True)
     for f_ in (dsn, ses):
         os.remove(f_)
-    print("DRC raporu:", rpt)
+    finish(board)
 
 
 if __name__ == "__main__":
     if len(sys.argv) >= 3 and sys.argv[1] == "yonlendir":
         route(sys.argv[2])
+    elif len(sys.argv) >= 2 and sys.argv[1] == "bitir":
+        finish()
     else:
         build_board()
         print("Yerleşim yazıldı:", PCB_PATH)

@@ -13,19 +13,38 @@ Akım ölçerken kırmızı prob **A** soketine geçer.
 | Dosya | Ne işe yarar |
 |---|---|
 | `multimetre.ino` | ESP32 yazılımı (Arduino IDE) |
-| `sema/multimetre_easyeda.zip` | **EasyEDA'ya içe aktarılacak şema projesi** |
-| `sema/multimetre_sema.pdf` | Şemanın PDF hâli (yazdırmak için) |
-| `sema/malzeme_listesi.csv` | Malzeme listesi |
-| `sema/sema_uret.py` | Şemayı yeniden üreten betik (`python3 sema_uret.py`) |
+| `kicad/multimetre_easyeda.zip` | **EasyEDA'ya içe aktarılacak proje (şema + PCB)** |
+| `kicad/uretim/multimetre_gerber.zip` | **Kart üretimi için Gerber + delik dosyaları** (JLCPCB/PCBWay) |
+| `kicad/uretim/sema.pdf`, `kart_ust.pdf`, `kart_alt.pdf` | Yazdırmak için şema ve kart çizimleri |
+| `kicad/uretim/malzeme_listesi.csv` | Malzeme listesi |
+| `kicad/uretim/dizgi_koordinat.csv` | SMD dizgi koordinatları (dizgili sipariş için) |
+| `kicad/sema_uret.py`, `pcb_uret.py`, `uretim_cikti.sh` | Şemayı, kartı ve üretim dosyalarını yeniden üreten betikler |
 
-## Şemayı EasyEDA'da açmak
+## Projeyi EasyEDA'da açmak
 
 1. **EasyEDA Pro**'yu aç (masaüstü ya da pro.easyeda.com).
-2. **Dosya → İçe Aktar → KiCad** menüsüne gir ve `sema/multimetre_easyeda.zip` dosyasını seç.
-3. Şema tek sayfadır. Tüm bağlantılar **net etiketleriyle** yapıldığı için parçaları taşıyabilirsin, bağlantı bozulmaz.
-4. PCB'ye geçmeden önce her parçaya kılıf (footprint) ata. Kılıflar boş bırakıldı, LCSC'den istediğin kılıfı seçebilirsin.
+2. **Dosya → İçe Aktar → KiCad** menüsüne gir ve `kicad/multimetre_easyeda.zip` dosyasını seç. Şema ve PCB birlikte gelir.
+3. Tüm bağlantılar **net etiketleriyle** yapıldığı için şemada parçaları taşıyabilirsin, bağlantı bozulmaz.
 
 > EasyEDA **Standart** sürümü yeni KiCad formatını açmayabilir. O durumda EasyEDA Pro'yu kullan (ücretsiz).
+
+## PCB
+
+- **Kart:** 125 × 82 mm, 2 katman, 1.6 mm FR4. Köşelerde 4 adet M3 montaj deliği var.
+- **Yollar:** Otomatik çizildi. DRC hatasız, bağlanmamış pin yok.
+- **GND dolgusu:** İki yüzde de var. Alt yüz neredeyse kesintisiz GND düzlemi.
+- **Bölgeler:** Sol üstte giriş katı ve röle, ortada analog kısım (tampon, ADC, karşılaştırıcı), sol altta akım devresi (sigorta, şönt, INA226), sağda ESP32, OLED soketi, butonlar ve buzzer.
+- **Sipariş:** JLCPCB'ye `uretim/multimetre_gerber.zip` dosyasını yükle, ayarları varsayılan bırak.
+
+**Montaj notları**
+
+- **ESP32 DevKit V1:** Karta 2 adet 15'li dişi header ile takılır. Sıralar arası **25.4 mm**; sipariş etmeden önce kendi kartını kumpasla kontrol et. Anten kartın üst kenarına, USB aşağı bakar.
+- **OLED soketi:** Pin sırası `GND VCC SCL SDA`. Bazı OLED'lerde VCC ve GND yer değiştirir, takmadan önce kontrol et.
+- **Ölçü soketleri:** VΩ, COM ve A soketleri ön panele takılan 4 mm banana soketlerdir. Karttaki J2 (VΩ), J1 (COM) ve J3 (A) pad'lerine kabloyla bağlanır. A ve COM kabloları en az 0.5 mm² olmalı.
+- **Röle:** SRD-05VDC-SL-C (5 V).
+- **INA226:** Modül değil, doğrudan çip (MSOP-10) kullanılıyor. Şönt 0.1 Ω 2512 dirençtir, girişte 10 Ω + 100 nF filtre vardır.
+- **Dirençler:** R1–R8 hassasiyetin anahtarıdır; %0.1 ve 25 ppm olmalı.
+- **Lehimleme sırası:** Önce SMD parçaları (en ince olan TSSOP-16 ADS1220 ve MSOP-10 INA226) lehimle, sonra delikli parçaları.
 
 ## Ölçüm özellikleri (hedef değerler, kalibrasyondan sonra)
 
