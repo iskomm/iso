@@ -99,18 +99,19 @@ PLACE = {
     "U3": (64, 16, 0), "C4": (70, 8, 0), "C5": (63, 8, 0),
     "U4": (52, 36, 0), "R7": (56, 30, 90), "R8": (60, 30, 90), "C6": (64, 30, 90), "C7": (52, 42, 0),
     # Akım
-    "F1": (12, 70, 0), "R13": (46, 66, 90), "U5": (56, 66, 0), "C8": (56, 72, 0),
+    "F1": (12, 70, 0), "R13": (42, 66, 90), "R14": (48, 62, 0), "R15": (48, 70, 0), "C9": (52, 66, 90),
+    "U5": (58, 66, 0), "C8": (58, 72, 0),
     # ESP32 ve arayüz
     "U1": (88, 16, 0),
     "U6": (72, 52, 0),
     "SW1": (80, 64, 0), "SW2": (80, 74, 0),
-    "BZ1": (108, 70, 0), "Q1": (98, 60, 0), "R9": (92, 60, 0),
+    "BZ1": (108, 70, 0), "Q1": (99, 62, 0), "R9": (93, 62, 0),
 }
 HOLES = [(3.5, 3.5), (W - 3.5, 3.5), (3.5, H - 3.5), (W - 3.5, H - 3.5)]
 
 NETCLASSES = {
     # ad: (iz genişliği mm, aralık mm, via çap, via delik)
-    "Guc": (0.6, 0.25, 0.8, 0.4, ["GND", "3V3", "5V", "RLY_COIL", "BUZ_NEG"]),
+    "Guc": (0.5, 0.25, 0.8, 0.4, ["GND", "5V", "RLY_COIL", "BUZ_NEG"]),
     "Akim": (1.5, 0.3, 1.0, 0.5, ["A_IN", "A_FUSED"]),
     "Giris": (0.4, 0.5, 0.8, 0.4, ["V_IN", "R_NODE"]),
 }
@@ -125,7 +126,7 @@ def build_board():
     # Net sınıfları
     ns = ds.m_NetSettings
     dflt = ns.m_DefaultNetClass
-    dflt.SetTrackWidth(mm(0.3)); dflt.SetClearance(mm(0.2))
+    dflt.SetTrackWidth(mm(0.25)); dflt.SetClearance(mm(0.2))
     dflt.SetViaDiameter(mm(0.7)); dflt.SetViaDrill(mm(0.35))
     class_of = {}
     for name, (tw, cl, vd, vdr, members) in NETCLASSES.items():
@@ -168,6 +169,23 @@ def build_board():
         h.SetReference(f"H{i + 1}")
         h.SetPosition(V(x, y))
         board.Add(h)
+        kz = pcbnew.ZONE(board)                      # vida başı çevresinde bakır yok
+        kz.SetIsRuleArea(True)
+        kz.SetDoNotAllowCopperPour(True); kz.SetDoNotAllowTracks(True); kz.SetDoNotAllowVias(True)
+        kz.SetDoNotAllowPads(False); kz.SetDoNotAllowFootprints(False)
+        cu2 = pcbnew.LSET(); cu2.AddLayer(pcbnew.F_Cu); cu2.AddLayer(pcbnew.B_Cu)
+        kz.SetLayerSet(cu2)
+        o = kz.Outline(); o.NewOutline()
+        import math
+        for k in range(24):
+            ang = 2 * math.pi * k / 24
+            o.Append(mm(OX + x + 3.6 * math.cos(ang)), mm(OY + y + 3.6 * math.sin(ang)))
+        board.Add(kz)
+
+    # Küçük SMD GND pinleri: dolguya tam bağlantı (termal köprü sığmıyor)
+    for fp in board.GetFootprints():
+        if fp.GetAttributes() & pcbnew.FP_SMD:
+            fp.SetZoneConnection(pcbnew.ZONE_CONNECTION_FULL)
 
     # Kart kenarı (köşeleri yuvarlatılmamış dikdörtgen)
     rect = pcbnew.PCB_SHAPE(board)
@@ -182,7 +200,8 @@ def build_board():
     ko.SetIsRuleArea(True)
     ko.SetDoNotAllowCopperPour(True); ko.SetDoNotAllowTracks(True); ko.SetDoNotAllowVias(True)
     ko.SetDoNotAllowPads(False); ko.SetDoNotAllowFootprints(False)
-    ko.SetLayerSet(pcbnew.LSET.AllCuMask())
+    cu = pcbnew.LSET(); cu.AddLayer(pcbnew.F_Cu); cu.AddLayer(pcbnew.B_Cu)
+    ko.SetLayerSet(cu)
     ol = ko.Outline(); ol.NewOutline()
     for px, py in [(x0, max(y0, 0.2)), (x0 + 28.6, max(y0, 0.2)), (x0 + 28.6, y0 + 8.5), (x0, y0 + 8.5)]:
         ol.Append(mm(OX + px), mm(OY + py))
@@ -197,7 +216,7 @@ def build_board():
     silk("VΩ", 6, 6.2, 1.3); silk("COM", 6, 18.2, 1.3); silk("A", 6, 58.2, 1.3)
     silk("KOÇ ELEKTRONİK  Multimetre v2", 40, 79.5, 1.5)
     silk("MAX 30V DC - SEBEKEYE BAGLAMAYIN", 40, 77.0, 1.0)
-    silk("MOD", 84, 60.8, 1.0); silk("TUT/REL", 84, 70.8, 1.0); silk("OLED: GND VCC SCL SDA", 76, 49.5, 0.8)
+    silk("MOD", 91.5, 66.3, 1.0); silk("TUT/REL", 93, 76.3, 1.0); silk("OLED: GND VCC SCL SDA", 63, 56, 0.8)
 
     pcbnew.SaveBoard(PCB_PATH, board)
     return board
@@ -289,7 +308,7 @@ def route(fr_jar):
     ses = os.path.join(HERE, "multimetre.ses")
     if not pcbnew.ExportSpecctraDSN(board, dsn):
         raise RuntimeError("DSN dışa aktarılamadı")
-    cmd = ["java", "-jar", fr_jar, "-de", dsn, "-do", ses, "-mp", "40", "-mt", "1",
+    cmd = ["java", "-jar", fr_jar, "-de", dsn, "-do", ses, "-mp", "30", "-mt", "1",
            "--gui.enabled=false", "--api_server.enabled=false"]
     print("Freerouting çalışıyor…")
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)

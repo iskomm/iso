@@ -228,12 +228,15 @@ part("C5", "C", "10uF", 160, 112, {"1": "3V3", "2": "GND"})
 
 # --- 3) Akım (A girişi) ------------------------------------------------------
 part("J3", "JACK", "A (kırmızı, akım)", 20, 196, {"1": "A_IN"})
-part("F1", "F", "1A hızlı (5x20)", 34, 200, {"1": "A_IN", "2": "A_FUSED"})
-part("R13", "R", "0.1R %1 2512 (şönt)", 52, 200, {"1": "A_FUSED", "2": "GND"})
-part("U5", "INA226", "INA226 (MSOP-10)", 84, 200,
-     {"10": "A_FUSED", "9": "GND", "8": "GND", "2": "GND", "1": "GND",
+part("F1", "F", "1A hızlı 5x20", 34, 200, {"1": "A_IN", "2": "A_FUSED"})
+part("R13", "R", "0.1R %1 2512 (şönt)", 46, 200, {"1": "A_FUSED", "2": "GND"})
+part("R14", "R", "10R (filtre)", 66, 200, {"1": "A_FUSED", "2": "SENSE_P"})
+part("R15", "R", "10R (filtre)", 80, 200, {"1": "GND", "2": "SENSE_N"})
+part("C9", "C", "100nF", 92, 200, {"1": "SENSE_P", "2": "SENSE_N"})
+part("U5", "INA226", "INA226 (MSOP-10)", 122, 200,
+     {"10": "SENSE_P", "9": "SENSE_N", "8": "GND", "2": "GND", "1": "GND",
       "6": "3V3", "5": "SCL", "4": "SDA", "3": "NC_ALERT", "7": "GND"})
-part("C8", "C", "100nF", 106, 200, {"1": "3V3", "2": "GND"})
+part("C8", "C", "100nF", 142, 200, {"1": "3V3", "2": "GND"})
 
 # --- 4) İşlemci ve arayüz ----------------------------------------------------
 part("U1", "ESP32_DEVKIT", "ESP32 DevKit V1 (30 pin)", 250, 90, {
@@ -257,10 +260,10 @@ NOTES = [
     (6, 104, 2.5, "2) TAMPON, KARŞILAŞTIRICI, 24-bit ADC"),
     (6, 180, 2.5, "3) AKIM GİRİŞİ (A) — prob A soketine, maks 0.8 A"),
     (190, 14, 2.5, "4) ESP32, EKRAN, BUTONLAR, BUZZER"),
-    (110, 192, 1.8, "UYARI: Yalnızca düşük gerilim DC (≤30 V). ŞEBEKEYE BAĞLAMAYIN."),
-    (110, 198, 1.5, "Tüm 3V3/GND/5V hatları ESP32 DevKit'ten. Bağlantılar net etiketleriyle yapılmıştır."),
-    (110, 203, 1.5, "Rref dirençleri (R3–R6) ve bölücü (R1, R2, R7, R8) %0.1 hassas, düşük sıcaklık katsayılı olmalı."),
-    (110, 208, 1.5, "K1 rölesi: VΩ girişini yalnızca Ω/süreklilik/diyot/kapasite modunda R_NODE'a bağlar."),
+    (156, 200, 1.8, "UYARI: Yalnızca düşük gerilim DC (≤30 V). ŞEBEKEYE BAĞLAMAYIN."),
+    (156, 206, 1.5, "Tüm 3V3/GND/5V hatları ESP32 DevKit'ten. Bağlantılar net etiketleriyle yapılmıştır."),
+    (156, 211, 1.5, "R1–R8: %0.1 hassas, düşük sıcaklık katsayılı dirençler."),
+    (156, 216, 1.5, "K1 rölesi: VΩ girişini yalnızca Ω/süreklilik/diyot/kapasite modunda R_NODE'a bağlar."),
 ]
 
 

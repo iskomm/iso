@@ -1,12 +1,12 @@
 Adet;Referans;Değer / Parça
 1;BZ1;Aktif buzzer 5V
 1;C1;1nF C0G
-5;C3,C6,C7,C4,C8;100nF
+6;C3,C6,C7,C4,C9,C8;100nF
 1;C5;10uF
 1;D1;SMBJ30CA
 2;D2,D3;BAV199
 1;D4;1N4148
-1;F1;1A hızlı (5x20)
+1;F1;1A hızlı 5x20
 1;J1;COM (siyah)
 1;J2;VΩ (kırmızı)
 1;J3;A (kırmızı, akım)
@@ -15,6 +15,7 @@ Adet;Referans;Değer / Parça
 1;R1;10M %0.1
 2;R12,R9;1k
 1;R13;0.1R %1 2512 (şönt)
+2;R14,R15;10R (filtre)
 1;R2;510k %0.1
 1;R3;1k %0.1 25ppm
 1;R4;10k %0.1 25ppm
