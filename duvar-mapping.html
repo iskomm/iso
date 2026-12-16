@@ -6,17 +6,18 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
   html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;user-select:none}
-  #stage{position:fixed;inset:0}
-  .surface{position:absolute;left:0;top:0;transform-origin:0 0}
+  #gl{position:fixed;inset:0;width:100%;height:100%;display:block}
   #overlay{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:4}
-  #overlay polygon{fill:none;stroke:rgba(255,255,255,.35);stroke-width:1;stroke-dasharray:6 6}
-  #overlay polygon.sel{stroke:#ff3c5a;stroke-width:2;stroke-dasharray:none}
+  #overlay path{fill:none;stroke:rgba(255,255,255,.35);stroke-width:1;stroke-dasharray:6 6}
+  #overlay path.sel{stroke:rgba(255,60,90,.9);stroke-width:1.5;stroke-dasharray:none}
   .handle{position:fixed;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:2px solid #fff;
     background:rgba(255,60,90,.85);cursor:grab;touch-action:none;z-index:20;box-shadow:0 0 0 2px #000;
-    color:#fff;font:bold 13px/22px sans-serif;text-align:center}
-  .handle.move{background:rgba(60,150,255,.85);width:30px;height:30px;margin:-15px 0 0 -15px;line-height:26px}
+    color:#fff;font:bold 13px/22px sans-serif;text-align:center;box-sizing:content-box}
+  .handle.pt{width:16px;height:16px;margin:-10px 0 0 -10px;background:rgba(255,150,40,.9);line-height:16px}
+  .handle.move{background:rgba(60,150,255,.85);width:30px;height:30px;margin:-17px 0 0 -17px;line-height:30px}
   .handle.active{background:#ffd400;color:#000}
   .handle.dim{opacity:.35;transform:scale(.75)}
+  .handle.dim.pt{display:none}
   .handle:active{cursor:grabbing}
   #panel{position:fixed;top:12px;right:12px;width:280px;background:rgba(18,18,22,.94);color:#eee;border:1px solid #333;
     border-radius:12px;padding:12px 14px;z-index:10;font-size:13px;max-height:calc(100% - 24px);overflow:auto;box-sizing:border-box}
@@ -27,10 +28,13 @@
   #panel select,#panel input[type=range]{width:100%}
   #panel select{background:#222;color:#eee;border:1px solid #444;border-radius:6px;padding:5px}
   .row{display:flex;gap:6px;margin:8px 0}
-  .row button{flex:1}
+  .row > *{flex:1;margin:0 !important}
   button{background:#2a2a32;color:#eee;border:1px solid #444;border-radius:7px;padding:7px 6px;font-size:12px;cursor:pointer}
   button:hover{background:#363642}
   button.on{background:#ff3c5a;border-color:#ff3c5a}
+  fieldset{border:1px solid #333;border-radius:8px;margin:10px 0;padding:4px 10px 8px}
+  legend{color:#ccc;padding:0 4px}
+  .hint{color:#888;font-size:11px;margin-top:4px}
   details{margin-top:10px;color:#bbb;line-height:1.5}
   summary{cursor:pointer;color:#eee}
   kbd{background:#333;border:1px solid #555;border-radius:4px;padding:0 4px;font-size:11px}
@@ -42,7 +46,7 @@
 </style>
 </head>
 <body>
-<div id="stage"></div>
+<canvas id="gl"></canvas>
 <svg id="overlay"></svg>
 
 <div id="panel">
@@ -54,6 +58,15 @@
     <label><span>Resim / video dosyası</span><input type="file" id="file" accept="image/*,video/*"></label>
     <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="sound"> Video sesi açık</label>
   </div>
+  <fieldset>
+    <legend>Bükme noktaları</legend>
+    <div class="row">
+      <label><span>Yatay</span><select id="cols"></select></label>
+      <label><span>Dikey</span><select id="rows"></select></label>
+    </div>
+    <button id="flat" style="width:100%">Bükmeyi sıfırla (düzleştir)</button>
+    <div class="hint">Turuncu noktaları sürükleyerek yüzeyi büküp eğri verebilirsin. Köşeleri oynatınca verdiğin bükme korunur.</div>
+  </fieldset>
   <label><span>Renk</span><input type="range" id="hue" min="0" max="360" step="1"></label>
   <label><span>Hız</span><input type="range" id="speed" min="0" max="3" step="0.05"></label>
   <label><span>Parlaklık</span><input type="range" id="opacity" min="0" max="1" step="0.01"></label>
@@ -68,8 +81,9 @@
     &nbsp;&nbsp;• Mac: Sistem Ayarları → Ekranlar → yansıtma kapalı<br>
     2. Bu sayfayı Chrome ya da Edge'de aç, pencereyi projeksiyon ekranına sürükle (Windows'ta <kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>→</kbd>), <kbd>F</kbd>'ye bas.<br>
     3. Fareyi projeksiyon ekranına götür. Duvara bakarak kırmızı köşeleri (1-2-3-4) yansıtacağın alanın köşelerine sürükle. Mavi nokta bütün yüzeyi taşır.<br>
-    4. Pencere, kapı ya da priz gibi yerleri kapatmak için yeni yüzey ekle ve efektini <b>Siyah maske</b> yap.<br>
-    5. Efekti seç, <kbd>E</kbd> ile gösteri moduna geç.
+    4. Eğri ya da girintili bir yüzeyse turuncu ara noktaları çekip bük. Daha fazla nokta için "Bükme noktaları" sayısını artır.<br>
+    5. Pencere, kapı ya da priz gibi yerleri kapatmak için yeni yüzey ekle ve efektini <b>Siyah maske</b> yap.<br>
+    6. Efekti seç, <kbd>E</kbd> ile gösteri moduna geç.
   </details>
   <details>
     <summary>Kısayollar</summary>
@@ -77,8 +91,8 @@
     <kbd>F</kbd> tam ekran<br>
     <kbd>H</kbd> paneli gizle/göster<br>
     <kbd>N</kbd> yeni yüzey<br>
-    <kbd>Tab</kbd> sonraki köşe<br>
-    <kbd>← ↑ → ↓</kbd> köşeyi 1 px kaydır (<kbd>Shift</kbd> ile 10 px)<br>
+    <kbd>Tab</kbd> sonraki nokta (<kbd>Shift</kbd>+<kbd>Tab</kbd> önceki)<br>
+    <kbd>← ↑ → ↓</kbd> seçili noktayı 1 px kaydır (<kbd>Shift</kbd> ile 10 px)<br>
     <kbd>Boşluk</kbd> videoyu durdur/oynat<br>
     Ayarlar tarayıcıda otomatik kaydedilir (dosyalar hariç).
   </details>
@@ -87,20 +101,49 @@
 <script>
 const W = 1280, H = 800;               // her yüzeyin iç çözünürlüğü
 const $ = id => document.getElementById(id);
-const stage = $('stage'), svg = $('overlay');
+const svg = $('overlay');
 const STORE = 'duvarMapping.v1';
-let surfaces = [], sel = null, selCorner = 0;
+let surfaces = [], sel = null, selPt = 0;
 let audio = null, level = 0, last = performance.now();
 const CH = '01アイウエオカキクケコサシスセソタチツテトナニヌネノABCDEF'.split('');
 
-/* ---------- perspektif (homografi) ---------- */
+/* ---------- WebGL ---------- */
+const glc = $('gl');
+const gl = glc.getContext('webgl', { antialias: true, alpha: false, preserveDrawingBuffer: false });
+if (!gl) alert('Bu tarayıcıda WebGL çalışmıyor. Chrome ya da Edge kullan.');
+function shader(type, src) {
+  const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh);
+  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+  return sh;
+}
+const prog = gl.createProgram();
+gl.attachShader(prog, shader(gl.VERTEX_SHADER,
+  'attribute vec2 p;attribute vec2 t;varying vec2 vt;' +
+  'void main(){vt=t;gl_Position=vec4(p.x*2.0-1.0,1.0-p.y*2.0,0.0,1.0);}'));
+gl.attachShader(prog, shader(gl.FRAGMENT_SHADER,
+  'precision mediump float;varying vec2 vt;uniform sampler2D tex;uniform float op;' +
+  'void main(){gl_FragColor=vec4(texture2D(tex,vt).rgb,op);}'));
+gl.linkProgram(prog); gl.useProgram(prog);
+const aP = gl.getAttribLocation(prog, 'p'), aT = gl.getAttribLocation(prog, 't');
+const uOp = gl.getUniformLocation(prog, 'op');
+gl.enableVertexAttribArray(aP); gl.enableVertexAttribArray(aT);
+gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+gl.clearColor(0, 0, 0, 1);
+function resizeGL() {
+  const dpr = window.devicePixelRatio || 1;
+  glc.width = Math.round(innerWidth * dpr); glc.height = Math.round(innerHeight * dpr);
+  gl.viewport(0, 0, glc.width, glc.height);
+}
+resizeGL();
+
+/* ---------- perspektif + bükme ---------- */
 function solve(A, b) {
   const n = b.length;
   A = A.map((r, i) => r.concat([b[i]]));
   for (let c = 0; c < n; c++) {
     let p = c;
     for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
-    if (Math.abs(A[p][c]) < 1e-10) return null;
+    if (Math.abs(A[p][c]) < 1e-12) return null;
     [A[c], A[p]] = [A[p], A[c]];
     for (let r = 0; r < n; r++) {
       if (r === c) continue;
@@ -110,16 +153,56 @@ function solve(A, b) {
   }
   return A.map((row, i) => row[n] / row[i]);
 }
-function homography(src, dst) {
+const UNIT = [[0, 0], [1, 0], [1, 1], [0, 1]];
+function solveH(dst) {
   const A = [], b = [];
   for (let i = 0; i < 4; i++) {
-    const [x, y] = src[i], [u, v] = dst[i];
+    const [x, y] = UNIT[i], [u, v] = dst[i];
     A.push([x, y, 1, 0, 0, 0, -x * u, -y * u]); b.push(u);
     A.push([0, 0, 0, x, y, 1, -x * v, -y * v]); b.push(v);
   }
-  const h = solve(A, b);
-  if (!h) return null;
-  return [h[0], h[3], 0, h[6], h[1], h[4], 0, h[7], 0, 0, 1, 0, h[2], h[5], 0, 1];
+  return solve(A, b);
+}
+const ptIndex = (s, i, j) => i * (s.cols + 1) + j;
+const cornerIdx = s => [ptIndex(s, 0, 0), ptIndex(s, 0, s.cols), ptIndex(s, s.rows, s.cols), ptIndex(s, s.rows, 0)];
+const uvOf = (s, k) => [(k % (s.cols + 1)) / s.cols, Math.floor(k / (s.cols + 1)) / s.rows];
+const baseH = s => solveH(cornerIdx(s).map(k => s.pts[k]));
+function baseAt(s, h, u, v) {
+  if (h) {
+    const w = h[6] * u + h[7] * v + 1;
+    if (Math.abs(w) > 1e-9) return [(h[0] * u + h[1] * v + h[2]) / w, (h[3] * u + h[4] * v + h[5]) / w];
+  }
+  const [a, b, c, d] = cornerIdx(s).map(k => s.pts[k]);   // yedek: doğrusal
+  return [0, 1].map(m => (a[m] * (1 - u) + b[m] * u) * (1 - v) + (d[m] * (1 - u) + c[m] * u) * v);
+}
+function fromCorners(corners, cols, rows) {
+  const h = solveH(corners), pts = [];
+  const tmp = { cols: 1, rows: 1, pts: corners };
+  for (let i = 0; i <= rows; i++) for (let j = 0; j <= cols; j++) pts.push(baseAt(tmp, h, j / cols, i / rows));
+  return pts;
+}
+const cr = (p0, p1, p2, p3, t) =>
+  0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (3 * p1 - p0 - 3 * p2 + p3) * t * t * t);
+// Yüzeyin (u,v) noktasının ekrandaki yeri: köşelerin perspektifi + noktaların yumuşak (Catmull-Rom) bükmesi
+function makeWarp(s) {
+  const h = baseH(s), C = s.cols, R = s.rows;
+  const off = s.pts.map((p, k) => { const b = baseAt(s, h, ...uvOf(s, k)); return [p[0] - b[0], p[1] - b[1]]; });
+  const O = (i, j) => off[Math.min(R, Math.max(0, i)) * (C + 1) + Math.min(C, Math.max(0, j))];
+  return (u, v) => {
+    const b = baseAt(s, h, u, v);
+    const gx = u * C, gy = v * R;
+    const j0 = Math.min(C - 1, Math.floor(gx)), i0 = Math.min(R - 1, Math.floor(gy));
+    const tx = gx - j0, ty = gy - i0, out = [0, 0];
+    for (let a = 0; a < 2; a++) {
+      const col = [];
+      for (let di = -1; di <= 2; di++) {
+        const i = i0 + di;
+        col.push(cr(O(i, j0 - 1)[a], O(i, j0)[a], O(i, j0 + 1)[a], O(i, j0 + 2)[a], tx));
+      }
+      out[a] = cr(col[0], col[1], col[2], col[3], ty);
+    }
+    return [b[0] + out[0], b[1] + out[1]];
+  };
 }
 
 /* ---------- efektler ---------- */
@@ -234,24 +317,25 @@ const FX = {
 /* ---------- yüzeyler ---------- */
 function addSurface(d) {
   const cv = document.createElement('canvas');
-  cv.width = W; cv.height = H; cv.className = 'surface';
-  stage.appendChild(cv);
-  const s = { canvas: cv, ctx: cv.getContext('2d'), corners: d.corners.map(c => c.slice()),
+  cv.width = W; cv.height = H;
+  let cols = d.cols | 0, rows = d.rows | 0, pts = d.pts;
+  if (!(cols >= 1 && rows >= 1 && Array.isArray(pts) && pts.length === (cols + 1) * (rows + 1))) {
+    cols = rows = 1; pts = fromCorners(d.corners, 1, 1);          // eski kayıt biçimi
+  }
+  const s = { canvas: cv, ctx: cv.getContext('2d'), cols, rows, pts: pts.map(p => p.slice()),
     effect: FX[d.effect] && d.effect !== 'media' ? d.effect : 'grid',
     hue: d.hue ?? 190, speed: d.speed ?? 1, opacity: d.opacity ?? 1,
-    media: null, mediaUrl: null, state: {}, t: 0, handles: [] };
-  for (let i = 0; i < 5; i++) {
-    const h = document.createElement('div');
-    h.className = 'handle' + (i === 4 ? ' move' : '');
-    h.textContent = i < 4 ? i + 1 : '✥';
-    document.body.appendChild(h);
-    s.handles.push(h);
-    bindHandle(s, h, i === 4 ? -1 : i);
-  }
-  s.poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
-  svg.appendChild(s.poly);
+    media: null, mediaUrl: null, state: {}, t: 0, handles: [], dirty: true,
+    tex: gl.createTexture(), vbo: gl.createBuffer(), ibo: gl.createBuffer(), count: 0 };
+  gl.bindTexture(gl.TEXTURE_2D, s.tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  s.path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  svg.appendChild(s.path);
   surfaces.push(s);
-  layout(s);
+  buildHandles(s);
   return s;
 }
 
@@ -259,72 +343,159 @@ function removeSurface(s) {
   if (!s) return;
   if (s.media && s.media.pause) s.media.pause();
   if (s.mediaUrl) URL.revokeObjectURL(s.mediaUrl);
-  s.canvas.remove(); s.poly.remove(); s.handles.forEach(h => h.remove());
+  gl.deleteTexture(s.tex); gl.deleteBuffer(s.vbo); gl.deleteBuffer(s.ibo);
+  s.path.remove(); s.handles.forEach(h => h.remove());
   surfaces.splice(surfaces.indexOf(s), 1);
-  sel = surfaces[surfaces.length - 1] || null;
+  sel = surfaces[surfaces.length - 1] || null; selPt = 0;
   updateSel(); save();
 }
 
-function layout(s) {
-  const px = s.corners.map(([x, y]) => [x * innerWidth, y * innerHeight]);
-  const m = homography([[0, 0], [W, 0], [W, H], [0, H]], px);
-  if (m) s.canvas.style.transform = `matrix3d(${m.join(',')})`;
-  s.canvas.style.opacity = s.opacity;
-  px.forEach((p, i) => { s.handles[i].style.left = p[0] + 'px'; s.handles[i].style.top = p[1] + 'px'; });
-  s.handles[4].style.left = px.reduce((a, p) => a + p[0], 0) / 4 + 'px';
-  s.handles[4].style.top = px.reduce((a, p) => a + p[1], 0) / 4 + 'px';
-  s.poly.setAttribute('points', px.map(p => p.join(',')).join(' '));
+function buildHandles(s) {
+  s.handles.forEach(h => h.remove());
+  s.handles = [];
+  const cs = cornerIdx(s);
+  s.pts.forEach((p, k) => {
+    const h = document.createElement('div');
+    const ci = cs.indexOf(k);
+    h.className = 'handle' + (ci < 0 ? ' pt' : '');
+    if (ci >= 0) h.textContent = ci + 1;
+    document.body.appendChild(h);
+    s.handles.push(h);
+    bindHandle(s, h, k);
+  });
+  const mv = document.createElement('div');
+  mv.className = 'handle move'; mv.textContent = '✥';
+  document.body.appendChild(mv);
+  s.handles.push(mv);
+  bindHandle(s, mv, -1);
+  s.dirty = true;
 }
 
-function bindHandle(s, h, idx) {
+// Geometriyi (ince üçgen ağı), tutamaçları ve kılavuz çizgilerini yeniden hesapla
+function rebuild(s) {
+  const warp = makeWarp(s);
+  const NU = Math.max(32, s.cols * 16), NV = Math.max(32, s.rows * 16);
+  const v = new Float32Array((NU + 1) * (NV + 1) * 4);
+  let k = 0;
+  for (let i = 0; i <= NV; i++) for (let j = 0; j <= NU; j++) {
+    const u = j / NU, vv = i / NV, p = warp(u, vv);
+    v[k++] = p[0]; v[k++] = p[1]; v[k++] = u; v[k++] = vv;
+  }
+  const idx = new Uint16Array(NU * NV * 6);
+  k = 0;
+  for (let i = 0; i < NV; i++) for (let j = 0; j < NU; j++) {
+    const a = i * (NU + 1) + j, b = a + 1, c = a + NU + 1, d = c + 1;
+    idx[k++] = a; idx[k++] = b; idx[k++] = c; idx[k++] = b; idx[k++] = d; idx[k++] = c;
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER, s.vbo); gl.bufferData(gl.ARRAY_BUFFER, v, gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, s.ibo); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
+  s.count = idx.length;
+
+  const X = x => (x * innerWidth).toFixed(1), Y = y => (y * innerHeight).toFixed(1);
+  s.pts.forEach((p, n) => { s.handles[n].style.left = X(p[0]) + 'px'; s.handles[n].style.top = Y(p[1]) + 'px'; });
+  // taşıma tutamacı: ortadaki hücrenin içi (hiçbir noktanın üstüne gelmesin)
+  const mid = n => (n % 2 ? 0.5 : 0.5 + 0.5 / n);
+  const c = warp(mid(s.cols), mid(s.rows)), mv = s.handles[s.handles.length - 1];
+  mv.style.left = X(c[0]) + 'px'; mv.style.top = Y(c[1]) + 'px';
+
+  const line = f => { let d = ''; for (let n = 0; n <= 48; n++) { const p = f(n / 48); d += (n ? 'L' : 'M') + X(p[0]) + ',' + Y(p[1]); } return d; };
+  const rows = s === sel ? [...Array(s.rows + 1).keys()] : [0, s.rows];
+  const cols = s === sel ? [...Array(s.cols + 1).keys()] : [0, s.cols];
+  s.path.setAttribute('d',
+    rows.map(i => line(t => warp(t, i / s.rows))).join('') +
+    cols.map(j => line(t => warp(j / s.cols, t))).join(''));
+  s.dirty = false;
+}
+
+// Nokta taşıma: köşe taşınınca diğer noktalar perspektifle birlikte gelir, bükme korunur
+function beginEdit(s) {
+  const h = baseH(s);
+  return { orig: s.pts.map(p => p.slice()),
+    off: s.pts.map((p, k) => { const b = baseAt(s, h, ...uvOf(s, k)); return [p[0] - b[0], p[1] - b[1]]; }) };
+}
+function applyMove(s, k, dx, dy, st) {
+  if (k < 0) s.pts = st.orig.map(([x, y]) => [x + dx, y + dy]);
+  else {
+    s.pts[k] = [st.orig[k][0] + dx, st.orig[k][1] + dy];
+    const cs = cornerIdx(s);
+    if (cs.includes(k)) {
+      const h = baseH(s);
+      s.pts.forEach((p, m) => {
+        if (cs.includes(m)) return;
+        const b = baseAt(s, h, ...uvOf(s, m));
+        s.pts[m] = [b[0] + st.off[m][0], b[1] + st.off[m][1]];
+      });
+    }
+  }
+  s.dirty = true;
+}
+
+function bindHandle(s, h, k) {
   h.addEventListener('pointerdown', e => {
     e.preventDefault();
-    sel = s; if (idx >= 0) selCorner = idx;
+    if (sel !== s) { sel = s; selPt = 0; }
+    if (k >= 0) selPt = k;
     updateSel();
     h.setPointerCapture(e.pointerId);
-    h._d = { x: e.clientX, y: e.clientY, orig: s.corners.map(c => c.slice()) };
+    h._d = { x: e.clientX, y: e.clientY, st: beginEdit(s) };
   });
   h.addEventListener('pointermove', e => {
     const d = h._d; if (!d) return;
-    const dx = (e.clientX - d.x) / innerWidth, dy = (e.clientY - d.y) / innerHeight;
-    if (idx < 0) s.corners = d.orig.map(([x, y]) => [x + dx, y + dy]);
-    else s.corners[idx] = [d.orig[idx][0] + dx, d.orig[idx][1] + dy];
-    layout(s);
+    applyMove(s, k, (e.clientX - d.x) / innerWidth, (e.clientY - d.y) / innerHeight, d.st);
   });
   const end = () => { if (h._d) { h._d = null; save(); } };
   h.addEventListener('pointerup', end);
   h.addEventListener('pointercancel', end);
 }
 
+function setGrid(s, cols, rows) {
+  if (cols === s.cols && rows === s.rows) return;
+  const warp = makeWarp(s), pts = [];
+  for (let i = 0; i <= rows; i++) for (let j = 0; j <= cols; j++) pts.push(warp(j / cols, i / rows));
+  s.cols = cols; s.rows = rows; s.pts = pts; selPt = 0;
+  buildHandles(s); updateSel(); save();
+}
+function flatten(s) {
+  const h = baseH(s);
+  s.pts = s.pts.map((p, k) => baseAt(s, h, ...uvOf(s, k)));
+  s.dirty = true; save();
+}
+
 /* ---------- panel ---------- */
 const effSel = $('effSel');
 for (const k in FX) effSel.add(new Option(FX[k].name, k));
+for (let n = 1; n <= 8; n++) { $('cols').add(new Option(n + 1 + ' nokta', n)); $('rows').add(new Option(n + 1 + ' nokta', n)); }
 
 function updateSel() {
   surfaces.forEach(s => {
     s.handles.forEach((h, i) => {
       h.classList.toggle('dim', s !== sel);
-      h.classList.toggle('active', s === sel && i === selCorner);
+      h.classList.toggle('active', s === sel && i === selPt);
     });
-    s.poly.classList.toggle('sel', s === sel);
+    s.path.classList.toggle('sel', s === sel);
+    s.dirty = true;
   });
   const ss = $('surfSel'); ss.innerHTML = '';
   surfaces.forEach((s, i) => ss.add(new Option(`Yüzey ${i + 1} — ${FX[s.effect].name}`, i)));
   const on = !!sel;
-  ['effSel', 'hue', 'speed', 'opacity', 'surfSel', 'file', 'sound'].forEach(id => $(id).disabled = !on);
+  ['effSel', 'hue', 'speed', 'opacity', 'surfSel', 'file', 'sound', 'cols', 'rows', 'flat'].forEach(id => $(id).disabled = !on);
   if (!on) return;
   ss.value = surfaces.indexOf(sel);
   effSel.value = sel.effect;
+  $('cols').value = sel.cols; $('rows').value = sel.rows;
   $('hue').value = sel.hue; $('speed').value = sel.speed; $('opacity').value = sel.opacity;
   $('mediaRow').style.display = sel.effect === 'media' ? '' : 'none';
   $('sound').checked = !!(sel.media && sel.media.tagName === 'VIDEO' && !sel.media.muted);
 }
 
-$('surfSel').onchange = e => { sel = surfaces[+e.target.value]; selCorner = 0; updateSel(); };
+$('surfSel').onchange = e => { sel = surfaces[+e.target.value]; selPt = 0; updateSel(); };
 effSel.onchange = () => { if (!sel) return; sel.effect = effSel.value; sel.state = {}; updateSel(); save(); };
+$('cols').onchange = e => sel && setGrid(sel, +e.target.value, sel.rows);
+$('rows').onchange = e => sel && setGrid(sel, sel.cols, +e.target.value);
+$('flat').onclick = () => sel && flatten(sel);
 $('hue').oninput = e => { if (sel) { sel.hue = +e.target.value; save(); } };
 $('speed').oninput = e => { if (sel) { sel.speed = +e.target.value; save(); } };
-$('opacity').oninput = e => { if (sel) { sel.opacity = +e.target.value; layout(sel); save(); } };
+$('opacity').oninput = e => { if (sel) { sel.opacity = +e.target.value; save(); } };
 $('add').onclick = newSurface;
 $('del').onclick = () => removeSurface(sel);
 $('fs').onclick = toggleFull;
@@ -366,8 +537,9 @@ $('mic').onclick = async () => {
 
 function newSurface() {
   const n = surfaces.length * 0.03;
-  sel = addSurface({ corners: [[.3 + n, .3 + n], [.6 + n, .3 + n], [.6 + n, .6 + n], [.3 + n, .6 + n]], effect: 'grid' });
-  selCorner = 0; updateSel(); save();
+  const c = [[.3 + n, .3 + n], [.6 + n, .3 + n], [.6 + n, .6 + n], [.3 + n, .6 + n]];
+  sel = addSurface({ cols: 2, rows: 2, pts: fromCorners(c, 2, 2), effect: 'grid' });
+  selPt = 0; updateSel(); save();
 }
 function toggleFull() {
   if (document.fullscreenElement) document.exitFullscreen();
@@ -386,7 +558,12 @@ addEventListener('keydown', e => {
   if (k === 'n') return newSurface();
   if (inForm) return;
   if ((k === 'delete' || k === 'backspace') && sel) { e.preventDefault(); return removeSurface(sel); }
-  if (k === 'tab' && sel) { e.preventDefault(); selCorner = (selCorner + (e.shiftKey ? 3 : 1)) % 4; return updateSel(); }
+  if (k === 'tab' && sel) {
+    e.preventDefault();
+    const n = sel.pts.length;
+    selPt = (selPt + (e.shiftKey ? n - 1 : 1)) % n;
+    return updateSel();
+  }
   if (k === ' ' && sel && sel.media && sel.media.tagName === 'VIDEO') {
     e.preventDefault(); sel.media.paused ? sel.media.play() : sel.media.pause(); return;
   }
@@ -394,12 +571,11 @@ addEventListener('keydown', e => {
   if (dir && sel) {
     e.preventDefault();
     const st = e.shiftKey ? 10 : 1;
-    sel.corners[selCorner][0] += dir[0] * st / innerWidth;
-    sel.corners[selCorner][1] += dir[1] * st / innerHeight;
-    layout(sel); save();
+    applyMove(sel, selPt, dir[0] * st / innerWidth, dir[1] * st / innerHeight, beginEdit(sel));
+    save();
   }
 });
-addEventListener('resize', () => surfaces.forEach(layout));
+addEventListener('resize', () => { resizeGL(); surfaces.forEach(s => s.dirty = true); });
 
 /* ---------- kayıt ---------- */
 let saveTimer;
@@ -407,16 +583,18 @@ function save() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     localStorage.setItem(STORE, JSON.stringify(surfaces.map(s => ({
-      corners: s.corners, effect: s.effect, hue: s.hue, speed: s.speed, opacity: s.opacity }))));
+      cols: s.cols, rows: s.rows, pts: s.pts, effect: s.effect, hue: s.hue, speed: s.speed, opacity: s.opacity }))));
   }, 200);
 }
 function load() {
   let data = null;
   try { data = JSON.parse(localStorage.getItem(STORE)); } catch (e) {}
-  if (!Array.isArray(data) || !data.length)
-    data = [{ corners: [[.06, .1], [.74, .1], [.74, .9], [.06, .9]], effect: 'grid' }];
-  data.forEach(addSurface);
-  sel = surfaces[0]; updateSel();
+  if (!Array.isArray(data) || !data.length) {
+    const c = [[.06, .1], [.74, .1], [.74, .9], [.06, .9]];
+    data = [{ cols: 2, rows: 2, pts: fromCorners(c, 2, 2), effect: 'grid' }];
+  }
+  data.forEach(d => { try { addSurface(d); } catch (e) { console.warn('Yüzey yüklenemedi', e); } });
+  sel = surfaces[0] || null; updateSel();
 }
 
 /* ---------- çizim döngüsü ---------- */
@@ -428,10 +606,20 @@ function frame(now) {
     level = Math.min(1, Math.max(Math.pow(sum / (38 * 255), 1.5) * 2.2, level * 0.9));
   } else level = 0;
   $('meter').firstChild.style.width = (level * 100) + '%';
+  gl.clear(gl.COLOR_BUFFER_BIT);
   for (const s of surfaces) {
     const sdt = dt * s.speed * (1 + level * 1.5);
     s.t += sdt;
     FX[s.effect].draw(s.ctx, s, s.t, level, sdt);
+    if (s.dirty) rebuild(s);
+    gl.bindTexture(gl.TEXTURE_2D, s.tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, s.canvas);
+    gl.bindBuffer(gl.ARRAY_BUFFER, s.vbo);
+    gl.vertexAttribPointer(aP, 2, gl.FLOAT, false, 16, 0);
+    gl.vertexAttribPointer(aT, 2, gl.FLOAT, false, 16, 8);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, s.ibo);
+    gl.uniform1f(uOp, s.opacity);
+    gl.drawElements(gl.TRIANGLES, s.count, gl.UNSIGNED_SHORT, 0);
   }
   requestAnimationFrame(frame);
 }
