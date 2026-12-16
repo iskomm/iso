@@ -119,7 +119,7 @@ SYMBOLS["NPN"] = dict(
         f"(polyline (pts (xy 0 -0.635) (xy 2.54 -2.54)) {stroke()} (fill (type none)))"
         f"(polyline (pts (xy 1.524 -2.286) (xy 2.54 -2.54) (xy 2.032 -1.524) (xy 1.524 -2.286)) {stroke()} (fill (type outline)))"
         f"(circle (center 1.27 0) (radius 2.8194) {stroke()} (fill (type none)))",
-    pins=[("1", "B", -5.08, 0, 0, 2.54), ("2", "C", 2.54, 5.08, 270, 2.54), ("3", "E", 2.54, -5.08, 90, 2.54)],
+    pins=[("1", "B", -5.08, 0, 0, 2.54), ("3", "C", 2.54, 5.08, 270, 2.54), ("2", "E", 2.54, -5.08, 90, 2.54)],
     names=False, ref_at=(5.08, 1.27), val_at=(5.08, -1.27), ref_ang=0)
 
 # IC / modüller
@@ -139,11 +139,11 @@ sym_box("OPA2333",
 sym_box("TLV3201",
         [("3", "IN+"), ("4", "IN-"), ("2", "V-")],
         [("1", "OUT"), None, ("5", "V+")])
-sym_box("INA226_MOD",
-        [("1", "IN+"), ("2", "IN-"), ("3", "VBS")],
-        [("4", "VCC"), ("5", "GND"), ("6", "SCL"), ("7", "SDA"), ("8", "ALE")])
+sym_box("INA226",
+        [("10", "IN+"), ("9", "IN-"), ("8", "VBUS"), ("2", "A0"), ("1", "A1")],
+        [("6", "VS"), ("5", "SCL"), ("4", "SDA"), ("3", "ALERT"), ("7", "GND")])
 sym_box("OLED_SSD1306", [("1", "GND"), ("2", "VCC"), ("3", "SCL"), ("4", "SDA")], [], min_w=15.24)
-sym_box("RELAY_SPDT", [("1", "COIL+"), ("2", "COIL-")], [("3", "COM"), ("4", "NO"), ("5", "NC")])
+sym_box("RELAY_SPDT", [("5", "COIL"), ("2", "COIL")], [("1", "COM"), ("3", "NO"), ("4", "NC")])
 sym_box("BAV199", [("3", "ORTA")], [("2", "K2"), None, ("1", "A1")], ref="D", min_w=10.16)
 sym_box("BUZZER", [("1", "+"), ("2", "-")], [], ref="BZ", min_w=10.16)
 
@@ -154,8 +154,36 @@ sym_box("BUZZER", [("1", "+"), ("2", "-")], [], ref="BZ", min_w=10.16)
 P = []
 
 
+# Kılıflar (KiCad standart kütüphaneleri + projeye özel "mm" kütüphanesi)
+FP_BY_SYM = {
+    "R": "Resistor_SMD:R_0805_2012Metric",
+    "C": "Capacitor_SMD:C_0805_2012Metric",
+    "D": "Diode_SMD:D_SOD-123",
+    "TVS": "Diode_SMD:D_SMB",
+    "F": "Fuse:Fuseholder_Cylinder-5x20mm_Schurter_0031_8201_Horizontal_Open",
+    "JACK": "TestPoint:TestPoint_THTPad_D3.0mm_Drill1.5mm",
+    "SW": "Button_Switch_THT:SW_PUSH_6mm",
+    "NPN": "Package_TO_SOT_SMD:SOT-23",
+    "BAV199": "Package_TO_SOT_SMD:SOT-23",
+    "ESP32_DEVKIT": "mm:ESP32_DevKit_V1_30pin",
+    "ADS1220": "Package_SO:TSSOP-16_4.4x5mm_P0.65mm",
+    "OPA2333": "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm",
+    "TLV3201": "Package_TO_SOT_SMD:SOT-23-5",
+    "INA226": "Package_SO:VSSOP-10_3x3mm_P0.5mm",
+    "OLED_SSD1306": "Connector_PinSocket_2.54mm:PinSocket_1x04_P2.54mm_Vertical",
+    "RELAY_SPDT": "Relay_THT:Relay_SPDT_SANYOU_SRD_Series_Form_C",
+    "BUZZER": "Buzzer_Beeper:Buzzer_12x9.5RM7.6",
+}
+FP_BY_REF = {
+    "R1": "Resistor_SMD:R_1206_3216Metric",       # 10 MΩ: daha geniş aralık, düşük kaçak
+    "R13": "Resistor_SMD:R_2512_6332Metric",      # şönt
+    "C5": "Capacitor_SMD:C_1206_3216Metric",
+}
+
+
 def part(ref, sym, val, gx, gy, nets, note=""):
-    P.append(dict(ref=ref, sym=sym, val=val, x=gx * G, y=gy * G, nets=nets, note=note))
+    fp = FP_BY_REF.get(ref, FP_BY_SYM[sym])
+    P.append(dict(ref=ref, sym=sym, val=val, x=gx * G, y=gy * G, nets=nets, note=note, fp=fp))
 
 
 # --- 1) Giriş katı -----------------------------------------------------------
@@ -167,10 +195,10 @@ part("R2", "R", "510k %0.1", 84, 34, {"1": "VDIV", "2": "GND"})
 part("C1", "C", "1nF C0G", 100, 34, {"1": "VDIV", "2": "GND"})
 part("D2", "BAV199", "BAV199", 124, 34, {"3": "VDIV", "2": "3V3", "1": "GND"})
 
-part("K1", "RELAY_SPDT", "Sinyal rölesi 5V (HFD4/5 vb.)", 50, 62,
-     {"1": "5V", "2": "RLY_COIL", "3": "V_IN", "4": "R_NODE", "5": "NC_K1"})
+part("K1", "RELAY_SPDT", "SRD-05VDC-SL-C (5V röle)", 50, 62,
+     {"5": "5V", "2": "RLY_COIL", "1": "V_IN", "3": "R_NODE", "4": "NC_K1"})
 part("D4", "D", "1N4148", 22, 62, {"1": "5V", "2": "RLY_COIL"})
-part("Q2", "NPN", "S8050", 34, 88, {"1": "Q2_B", "2": "RLY_COIL", "3": "GND"})
+part("Q2", "NPN", "SS8050 (SOT-23)", 34, 88, {"1": "Q2_B", "3": "RLY_COIL", "2": "GND"})
 part("R12", "R", "1k", 16, 88, {"1": "RELAY_DRV", "2": "Q2_B"})
 
 part("R3", "R", "1k %0.1 25ppm", 84, 62, {"1": "RREF_1K", "2": "R_NODE"})
@@ -201,8 +229,11 @@ part("C5", "C", "10uF", 160, 112, {"1": "3V3", "2": "GND"})
 # --- 3) Akım (A girişi) ------------------------------------------------------
 part("J3", "JACK", "A (kırmızı, akım)", 20, 196, {"1": "A_IN"})
 part("F1", "F", "1A hızlı (5x20)", 34, 200, {"1": "A_IN", "2": "A_FUSED"})
-part("U5", "INA226_MOD", "INA226 modül (R100 şönt)", 66, 200,
-     {"1": "A_FUSED", "2": "GND", "3": "GND", "4": "3V3", "5": "GND", "6": "SCL", "7": "SDA", "8": "NC_ALE"})
+part("R13", "R", "0.1R %1 2512 (şönt)", 52, 200, {"1": "A_FUSED", "2": "GND"})
+part("U5", "INA226", "INA226 (MSOP-10)", 84, 200,
+     {"10": "A_FUSED", "9": "GND", "8": "GND", "2": "GND", "1": "GND",
+      "6": "3V3", "5": "SCL", "4": "SDA", "3": "NC_ALERT", "7": "GND"})
+part("C8", "C", "100nF", 106, 200, {"1": "3V3", "2": "GND"})
 
 # --- 4) İşlemci ve arayüz ----------------------------------------------------
 part("U1", "ESP32_DEVKIT", "ESP32 DevKit V1 (30 pin)", 250, 90, {
@@ -218,7 +249,7 @@ part("U6", "OLED_SSD1306", "OLED 0.96\" SSD1306 I2C", 230, 150,
 part("SW1", "SW", "MOD", 270, 144, {"1": "BTN_MODE", "2": "GND"})
 part("SW2", "SW", "TUT / REL", 270, 156, {"1": "BTN_HOLD", "2": "GND"})
 part("BZ1", "BUZZER", "Aktif buzzer 5V", 230, 172, {"1": "5V", "2": "BUZ_NEG"})
-part("Q1", "NPN", "S8050", 262, 172, {"1": "Q1_B", "2": "BUZ_NEG", "3": "GND"})
+part("Q1", "NPN", "SS8050 (SOT-23)", 262, 172, {"1": "Q1_B", "3": "BUZ_NEG", "2": "GND"})
 part("R9", "R", "1k", 248, 182, {"1": "BUZ_DRV", "2": "Q1_B"})
 
 NOTES = [
@@ -269,7 +300,7 @@ def build():
             f'(symbol (lib_id "mm:{p["sym"]}") (at {f(X)} {f(Y)} 0) (unit 1) (in_bom yes) (on_board yes) (dnp no) (uuid {uid()})\n'
             f'  (property "Reference" "{p["ref"]}" (at {f(X + rx)} {f(Y - ry)} 0) (effects (font (size 1.27 1.27)) (justify left)))\n'
             f'  (property "Value" "{esc(p["val"])}" (at {f(X + vx)} {f(Y - vy)} 0) (effects (font (size 1.27 1.27)) (justify left)))\n'
-            f'  (property "Footprint" "" (at {f(X)} {f(Y)} 0) {FONT_HIDE})\n'
+            f'  (property "Footprint" "{p["fp"]}" (at {f(X)} {f(Y)} 0) {FONT_HIDE})\n'
             f'  (property "Datasheet" "" (at {f(X)} {f(Y)} 0) {FONT_HIDE})\n'
             f'  {pins_txt}\n'
             f'  (instances (project "multimetre" (path "/{ROOT_UUID}" (reference "{p["ref"]}") (unit 1)))))')

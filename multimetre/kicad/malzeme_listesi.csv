@@ -1,7 +1,7 @@
 Adet;Referans;Değer / Parça
 1;BZ1;Aktif buzzer 5V
 1;C1;1nF C0G
-4;C3,C6,C7,C4;100nF
+5;C3,C6,C7,C4,C8;100nF
 1;C5;10uF
 1;D1;SMBJ30CA
 2;D2,D3;BAV199
@@ -10,10 +10,11 @@ Adet;Referans;Değer / Parça
 1;J1;COM (siyah)
 1;J2;VΩ (kırmızı)
 1;J3;A (kırmızı, akım)
-1;K1;Sinyal rölesi 5V (HFD4/5 vb.)
-2;Q2,Q1;S8050
+1;K1;SRD-05VDC-SL-C (5V röle)
+2;Q2,Q1;SS8050 (SOT-23)
 1;R1;10M %0.1
 2;R12,R9;1k
+1;R13;0.1R %1 2512 (şönt)
 1;R2;510k %0.1
 1;R3;1k %0.1 25ppm
 1;R4;10k %0.1 25ppm
@@ -26,5 +27,5 @@ Adet;Referans;Değer / Parça
 1;U2;OPA2333 (çift tampon)
 1;U3;ADS1220 (24-bit ADC)
 1;U4;TLV3201 (karşılaştırıcı)
-1;U5;INA226 modül (R100 şönt)
+1;U5;INA226 (MSOP-10)
 1;U6;OLED 0.96" SSD1306 I2C
