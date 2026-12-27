@@ -207,17 +207,39 @@ static void obdGorevi(void *) {
   }
 }
 
+// Gama/kontrast uygulanmis satiri basar.
+static void acilisSatir(int x, int sy, int w, const uint16_t *renkler) {
+  static uint16_t satir[EN];
+  for (int i = 0; i < w; i++) satir[i] = renkAyarla(renkler[i]);
+  tft.pushImage(x, sy, w, 1, satir);
+}
+
 // Yalnizca degisen satirlari ekrana yollar.
-static uint32_t ozet[240];
+static uint32_t ozet[BOY];
 static void satirBas(int x, int sy, int w, const uint16_t *renkler) {
   uint32_t h = 2166136261u;
   for (int i = 0; i < w; i++) h = (h ^ renkler[i]) * 16777619u;
   if (ozet[sy] == h) return;
   ozet[sy] = h;
-  tft.pushImage(x, sy, w, 1, (uint16_t *)renkler);
+  acilisSatir(x, sy, w, renkler);
 }
-static void acilisSatir(int x, int sy, int w, const uint16_t *renkler) {
-  tft.pushImage(x, sy, w, 1, (uint16_t *)renkler);
+
+static const int ISIK_KANAL = 7;  // arka isik PWM kanali
+
+static void ayarUygula() {
+  tabloKur();
+  tft.setRotation(ayarlar.cevir ? 3 : 1);  // yatay
+  tft.invertDisplay(ayarlar.ters);
+  ledcWrite(ISIK_KANAL, ayarlar.deger[0] * 255 / 100);
+  memset(ozet, 0, sizeof ozet);  // tum ekrani yeniden ciz
+}
+
+static void ayarYukle() {
+  Ayarlar a;
+  if (ayar.getBytes("ekran", &a, sizeof a) != sizeof a) return;
+  for (int i = 0; i < 3; i++)
+    if (a.deger[i] < AYAR[i].az || a.deger[i] > AYAR[i].cok) return;
+  ayarlar = a;
 }
 
 void setup() {
@@ -225,14 +247,17 @@ void setup() {
   pinMode(0, INPUT_PULLUP);
   dokunmatik::basla();
   tft.init();
-  tft.setRotation(1);  // yatay
   tft.setSwapBytes(true);
+  ledcSetup(ISIK_KANAL, 5000, 8);
+  ledcAttachPin(TFT_BL, ISIK_KANAL);
+  ayar.begin("koccan", false);
+  ayarYukle();
+  ayarUygula();
   tft.fillScreen(TFT_BLACK);
   acilis::oynat(tft.width(), tft.height(), acilisSatir);
   Serial.println("Acilis bitti");
 
   kilitSem = xSemaphoreCreateMutex();
-  ayar.begin("koccan", false);
   const String ad = ayar.getString("ad", VARSAYILAN_ADAPTOR);
   strncpy(veri.adaptor, ad.length() ? ad.c_str() : "Adsız cihaz", sizeof veri.adaptor - 1);
   xTaskCreatePinnedToCore(obdGorevi, "obd", 8192, nullptr, 1, nullptr, 0);
@@ -262,9 +287,15 @@ void loop() {
   v.bar = bar;
 
   int x, dy;
-  if (dokunmatik::basildi(&x, &dy)) {
+  if (dokunmatik::basildi(&x, &dy, ayarlar.cevir)) {
     const Istek i = dokun(x, dy, v);
-    if (i.tur != YOK) { Kilit k; istek = i; }
+    if (i.tur == AYAR_DEGISTI) {
+      ayarUygula();
+      ayar.putBytes("ekran", &ayarlar, sizeof ayarlar);
+    } else if (i.tur != YOK) {
+      Kilit k;
+      istek = i;
+    }
   }
   static bool bootOnce = false;  // BOOT tusu: sonraki sayfa (dokunmatik calismazsa yedek)
   const bool boot = digitalRead(0) == LOW;

@@ -1,21 +1,16 @@
-// Koccan arayuzu: Gosterge / Ariza / Bluetooth sayfalari (320x240, dokunmatik)
+// Koccan arayuzu: Gosterge / Ariza / Bluetooth / Ayarlar sayfalari (320x240, dokunmatik)
 #pragma once
 #include <stdio.h>
 #include "ariza_metin.h"
 #include "cizim.h"
 #include "obd_cozum.h"
 
-// Ariza kodu silme (mod 04, onayli) hazir ama kapali. Acmak icin: -DKOCCAN_SILME=1
-#ifndef KOCCAN_SILME
-#define KOCCAN_SILME 0
-#endif
-
 namespace arayuz {
 using namespace cizim;
 
 enum Baglanti { BAGLANIYOR, TARANIYOR, SECIM_BEKLIYOR, KONTAK_YOK, HAZIR };
 enum ArizaDurum { OKUNMADI, OKUNUYOR, OKUNDU, OKUNAMADI, SILINIYOR, SILINEMEDI };
-enum IstekTur { YOK, TARA, BAGLAN, ARIZA_OKU, ARIZA_SIL };
+enum IstekTur { YOK, TARA, BAGLAN, ARIZA_OKU, ARIZA_SIL, AYAR_DEGISTI };
 struct Istek { IstekTur tur; int no; };
 
 static const int CIHAZ_MAX = 12;
@@ -34,7 +29,15 @@ struct Veri {
   Cihaz cihaz[CIHAZ_MAX];
 };
 
-enum Sayfa { GOSTERGE, ARIZA, BLUETOOTH, SAYFA_SAYI };
+// Ekran ayarlari (yalnizca ekran dongusu kullanir)
+struct Ayarlar { uint8_t deger[3]; bool cevir, ters; };  // parlaklik %, gama x100, kontrast %
+struct AyarTanim { const char *ad; uint8_t az, cok, adim, ilk; };
+static const AyarTanim AYAR[3] = {
+    {"Parlaklık", 10, 100, 10, 100}, {"Gama", 50, 200, 10, 100}, {"Kontrast", 70, 130, 5, 100}};
+static const Ayarlar ILK_AYAR = {{100, 100, 100}, false, false};
+static Ayarlar ayarlar = ILK_AYAR;
+
+enum Sayfa { GOSTERGE, ARIZA, BLUETOOTH, AYARLAR, SAYFA_SAYI };
 static int sayfa = GOSTERGE, listeBas = 0;
 static bool silOnay = false;
 
@@ -168,8 +171,8 @@ static void arizaCiz(const Veri &v, uint32_t t) {
     }
   }
   const bool acik = v.baglanti == HAZIR && !arizaMesgul(v);
-  dugme(6, KOCCAN_SILME ? 152 : 308, "Oku", acik ? MAVI : KART2);
-  if (KOCCAN_SILME) dugme(162, 152, "Sil", acik && top ? KIRMIZI : KART2);
+  dugme(6, 152, "Oku", acik ? MAVI : KART2);
+  dugme(162, 152, "Sil", acik && top ? KIRMIZI : KART2);
 }
 
 static void bluetoothCiz(const Veri &v, uint32_t t) {
@@ -219,10 +222,72 @@ static void bluetoothCiz(const Veri &v, uint32_t t) {
   }
 }
 
+static const int AYAR_Y = 28, AYAR_H = 47, CUBUK_X = 56, CUBUK_W = 208;
+
+static void ayarCiz() {
+  for (int i = 0; i < 3; i++) {
+    const AyarTanim &a = AYAR[i];
+    const int y = AYAR_Y + i * AYAR_H, d = ayarlar.deger[i];
+    const int uc = CUBUK_W * (d - a.az) / (a.cok - a.az);
+    char s[8];
+    if (i == 1) snprintf(s, sizeof s, "%d.%d", d / 100, d / 10 % 10);
+    else snprintf(s, sizeof s, "%%%d", d);
+    kutu(6, y, 308, AYAR_H - 4, 8, KART);
+    yazi(CUBUK_X, y + 4, a.ad, KUCUK, SOLUK);
+    yazi(CUBUK_X + CUBUK_W, y + 4, s, KUCUK, BEYAZ, SAG);
+    kutu(CUBUK_X, y + 28, CUBUK_W, 6, 3, KART2);
+    kutu(CUBUK_X, y + 28, uc, 6, 3, MAVI);
+    halka(CUBUK_X + uc, y + 31, 3.5f, 7, BEYAZ, 1);
+    kutu(11, y + 6, 32, 31, 8, KART2);
+    kutu(277, y + 6, 32, 31, 8, KART2);
+    kutu(21, y + 20, 12, 3, 0, BEYAZ);
+    kutu(287, y + 20, 12, 3, 0, BEYAZ);
+    kutu(291, y + 16, 3, 11, 0, BEYAZ);
+  }
+  dugme(6, 100, "Ekranı çevir", ayarlar.cevir ? MAVI : KART2);
+  dugme(110, 100, "Renk tersle", ayarlar.ters ? MAVI : KART2);
+  dugme(214, 100, "Sıfırla", KART2);
+}
+
+static Istek ayarDokun(int x, int y) {
+  const Istek degisti = {AYAR_DEGISTI, 0};
+  if (y >= DUG_Y) {
+    if (x < 108) ayarlar.cevir = !ayarlar.cevir;
+    else if (x < 212) ayarlar.ters = !ayarlar.ters;
+    else ayarlar = ILK_AYAR;
+    return degisti;
+  }
+  const int i = (y - AYAR_Y) / AYAR_H;
+  if (y < AYAR_Y || i > 2) return {YOK, 0};
+  const AyarTanim &a = AYAR[i];
+  int d = ayarlar.deger[i];
+  if (x < 48) d -= a.adim;
+  else if (x >= 272) d += a.adim;
+  else {  // cubuga dokun: en yakin adim
+    const int adimSayi = (a.cok - a.az) / a.adim;
+    d = a.az + a.adim * (int)(kis((x - CUBUK_X) / (float)CUBUK_W) * adimSayi + 0.5f);
+  }
+  ayarlar.deger[i] = d < a.az ? a.az : (d > a.cok ? a.cok : d);
+  return degisti;
+}
+
+// Gama ve kontrast: her renk kanali icin tablo
+static uint8_t tablo5[32], tablo6[64];
+static void tabloKur() {
+  const float us = 100.0f / ayarlar.deger[1], k = ayarlar.deger[2] / 100.0f;
+  for (int i = 0; i < 64; i++) {
+    tablo6[i] = (uint8_t)(kis(0.5f + (powf(i / 63.0f, us) - 0.5f) * k) * 63 + 0.5f);
+    if (i < 32) tablo5[i] = (uint8_t)(kis(0.5f + (powf(i / 31.0f, us) - 0.5f) * k) * 31 + 0.5f);
+  }
+}
+static inline uint16_t renkAyarla(uint16_t p) {
+  return (uint16_t)(tablo5[p >> 11] << 11 | tablo6[(p >> 5) & 63] << 5 | tablo5[p & 31]);
+}
+
 typedef void (*SatirBas)(int x, int y, int w, const uint16_t *renkler);
 
 static void ciz(const Veri &v, uint32_t t, SatirBas bas) {
-  static const char *const AD[] = {"Gösterge", "Arıza", "Bluetooth"};
+  static const char *const AD[] = {"Gösterge", "Arıza", "Bluetooth", "Ayarlar"};
   static const char *const DURUM[] = {"Bağlanıyor", "Aranıyor", "Cihaz seç", "Kontak yok", "Bağlı"};
   const int top = v.kayitli.adet + v.bekleyen.adet;
   if (listeBas >= (sayfa == ARIZA ? top : v.cihazSayi)) listeBas = 0;
@@ -240,17 +305,18 @@ static void ciz(const Veri &v, uint32_t t, SatirBas bas) {
     } else if (S.y < ALT) {
       if (sayfa == GOSTERGE) gostergeCiz(v);
       else if (sayfa == ARIZA) arizaCiz(v, t);
-      else bluetoothCiz(v, t);
+      else if (sayfa == BLUETOOTH) bluetoothCiz(v, t);
+      else ayarCiz();
     } else {
       for (int i = 0; i < SAYFA_SAYI; i++) {
-        const int x = 6 + i * 104;
-        kutu(x, ALT + 2, 100, 32, 8, i == sayfa ? KART2 : KART);
-        if (i == sayfa) kutu(x + 30, ALT + 31, 40, 3, 1.5f, MAVI);
-        yazi(x + 50, ALT + 9, AD[i], KUCUK, i == sayfa ? BEYAZ : SOLUK, ORTALA);
+        const int x = 4 + i * 79;
+        kutu(x, ALT + 2, 75, 32, 8, i == sayfa ? KART2 : KART);
+        if (i == sayfa) kutu(x + 20, ALT + 31, 35, 3, 1.5f, MAVI);
+        yazi(x + 37, ALT + 9, AD[i], KUCUK, i == sayfa ? BEYAZ : SOLUK, ORTALA);
       }
       if (top) {  // Ariza sekmesinde kod sayisi
-        halka(196, ALT + 17, 4.5f, 9, KIRMIZI, 1);
-        yazi(196, ALT + 9, s, KUCUK, BEYAZ, ORTALA);
+        halka(150, ALT + 13, 4.5f, 9, KIRMIZI, 1);
+        yazi(150, ALT + 5, s, KUCUK, BEYAZ, ORTALA);
       }
     }
     bas(0, S.y, EN, S.px);
@@ -271,7 +337,7 @@ static Istek dokun(int x, int y, const Veri &v) {
       return yok;
     }
     if (v.baglanti != HAZIR || arizaMesgul(v)) return yok;
-    if (dug && (sol || !KOCCAN_SILME)) { listeBas = 0; return {ARIZA_OKU, 0}; }
+    if (dug && sol) { listeBas = 0; return {ARIZA_OKU, 0}; }
     if (dug && top) silOnay = true;
     else if (liste && top > LISTE_N) listeBas = listeBas + LISTE_N < top ? listeBas + LISTE_N : 0;
   } else if (sayfa == BLUETOOTH) {
@@ -282,6 +348,7 @@ static Istek dokun(int x, int y, const Veri &v) {
     const int k = listeBas + (y - LISTE_Y) / SATIR_H;
     if (liste && v.baglanti == SECIM_BEKLIYOR && k < v.cihazSayi) return {BAGLAN, k};
   }
+  if (sayfa == AYARLAR) return ayarDokun(x, y);
   return yok;
 }
 

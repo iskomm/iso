@@ -34,7 +34,7 @@ static int ortanca(int a, int b, int c) {
 }
 
 // Yeni bir dokunusta bir kez true doner.
-static bool basildi(int *x, int *y) {
+static bool basildi(int *x, int *y, bool cevrik) {
   static bool onceki = false;
   if (digitalRead(IRQ) == HIGH) { onceki = false; return false; }
   if (onceki) return false;
@@ -48,6 +48,7 @@ static bool basildi(int *x, int *y) {
   onceki = true;
   *x = constrain((hx - HX0) * 320 / (HX1 - HX0), 0, 319);
   *y = constrain((hy - HY0) * 240 / (HY1 - HY0), 0, 239);
+  if (cevrik) { *x = 319 - *x; *y = 239 - *y; }
   Serial.printf("dokunma ham %d,%d ekran %d,%d\n", hx, hy, *x, *y);
   return true;
 }
