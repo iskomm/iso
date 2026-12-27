@@ -142,6 +142,7 @@ static const Font OLCEK = {OLCEK_VERI, OLCEK_YER, OLCEK_EN, OLCEK_H, rakamSira};
 static const Font ORTA = {ORTA_VERI, ORTA_YER, ORTA_EN, ORTA_H, rakamSira};
 static const Font KOD = {KOD_VERI, KOD_YER, KOD_EN, KOD_H, kodSira};
 static const Font MARKA = {MARKA_VERI, MARKA_YER, MARKA_EN, MARKA_H, markaSira};
+static const Font BASLIK = {BASLIK_VERI, BASLIK_YER, BASLIK_EN, BASLIK_H, metinSira};  // uyari yazisi
 static const Font KUCUK = {KUCUK_VERI, KUCUK_YER, KUCUK_EN, KUCUK_H, metinSira};
 
 static int genislik(const char *s, const Font &f) {

@@ -47,6 +47,7 @@ static Ayarlar ayarlar = ILK_AYAR;
 enum Sayfa { GOSTERGE, HIZLANMA, ARIZA, BLUETOOTH, AYARLAR, SAYFA_SAYI };
 static int sayfa = GOSTERGE, listeBas = 0;
 static bool silOnay = false, rekorOnay = false;
+static bool uyariVar = false;  // susturulmus ama suren uyari: ust cubuk kirmizi kalir
 static int kutuNo = -1;  // secimi acik olan gosterge kutusu
 static uint8_t kutular[4] = {olcum::AFR, olcum::DEVIR, olcum::SU, olcum::AKU};  // ilki buyuk kadran
 
@@ -484,7 +485,7 @@ static void ciz(const Veri &v, uint32_t t, SatirBas bas) {
   snprintf(s, sizeof s, "%d", top);
   for (S.y = 0; S.y < BOY; S.y++) {
     if (S.y < UST) {
-      kutu(0, 0, EN, UST - 1, 0, karis({0.10f, 0.10f, 0.11f}, {0.02f, 0.02f, 0.025f}, S.y / (float)UST));
+      kutu(0, 0, EN, UST - 1, 0, uyariVar ? Renk{0.55f, 0.0f, 0.03f} : karis({0.10f, 0.10f, 0.11f}, {0.02f, 0.02f, 0.025f}, S.y / (float)UST));
       if (S.y == UST - 1) for (int i = 0; i < EN; i++) S.px[i] = r565(VURGU);
       for (int i = 0; i < 3; i++) egik(6 + i * 6, 5, 3, 13, 4, i == 2 ? VURGU : GUMUS);
       yazi(30, 5, "KOÇCAN", MARKA, BEYAZ);

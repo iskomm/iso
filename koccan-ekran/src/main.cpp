@@ -6,6 +6,7 @@
 #include "acilis_animasyon.h"
 #include "arayuz.h"
 #include "dokunmatik.h"
+#include "uyari.h"
 
 using namespace arayuz;
 
@@ -208,8 +209,11 @@ static bool turOku() {
     Kilit k;
     turbo = veri.destek[olcum::TURBO];
     if (veri.destek[okunacak[0]] && olcum::LISTE[okunacak[0]].hizli) ana = okunacak[0];
-    for (int i = 0; i < 5; i++) {
-      const int o = i < 4 ? okunacak[i] : (int)olcum::DEVIR;  // devir isiklari icin hep gerekli
+    // Ekranda olmasa da okunur: devir isiklari ve uyarilar icin
+    static const uint8_t HEP[] = {olcum::DEVIR, olcum::SU, olcum::YAG, olcum::AKU, olcum::AFR};
+    for (int i = 0; i < 9; i++) {
+      const int o = i < 4 ? okunacak[i] : HEP[i - 4];
+      if (i == 8 && (veri.afrPid == 0x44 || !turbo)) continue;  // karisim uyarisi olcum ve turbo ister
       if (!veri.destek[o] || o == ana || o == olcum::TURBO) continue;
       const uint32_t bekleme = (millis() - deneme[o]) * (olcum::LISTE[o].hizli ? 10 : 1);
       if (sec < 0 || bekleme > enUzun) { sec = o; enUzun = bekleme; }
@@ -242,6 +246,25 @@ static bool kronoOku() {
   return true;
 }
 
+// 0-100 sayfasinda uyarilar: olcum disinda her sey, kalkis beklerken yalnizca yavas
+// degerler seyrek okunur. Kosu sirasinda hizdan baska bir sey okunmaz.
+static void kronoIzle() {
+  static uint32_t son = 0;
+  static uint8_t sira = 0;
+  static const uint8_t YAVAS[] = {olcum::SU, olcum::YAG, olcum::AKU};
+  krono::Durum d;
+  { Kilit k; d = veri.krono.durum; }
+  if (d == krono::DURMALI || d == krono::BITTI) {
+    turOku();
+  } else if (d == krono::HAZIR && millis() - son > 3000) {
+    son = millis();
+    const int no = YAVAS[sira++ % 3];
+    bool var;
+    { Kilit k; var = veri.destek[no]; }
+    if (var) degerOku(no);
+  }
+}
+
 static void oku() {
   int hata = 0;
   while (bt.connected() && hata < 20) {  // uzun sure yanit yoksa yeniden tani
@@ -255,6 +278,7 @@ static void oku() {
     { Kilit k; geldi = veri.destek[olcum::HIZ]; }
     if (kronoModu && geldi) {
       geldi = kronoOku();
+      kronoIzle();
     } else {
       { Kilit k; veri.krono.birak(); }
       geldi = turOku();
@@ -365,13 +389,16 @@ void setup() {
 
 void loop() {
   static Veri v;
+  static uint32_t z[olcum::SAYI];
   const uint32_t t = millis();
   {
     Kilit k;
     v = veri;
+    memcpy(z, olcumZ, sizeof z);
     auto taze = [&](uint32_t z, uint32_t sure) { return v.baglanti == HAZIR && z && millis() - z < sure; };
     for (int i = 0; i < olcum::SAYI; i++) v.olcumVar[i] = taze(olcumZ[i], olcum::LISTE[i].hizli ? 4000 : 30000);
   }
+  uyari::guncelle(v, z, t);
   // Ibreleri yumusat (buyuk kadran ve turbo cubugu), kare hizindan bagimsiz
   static uint32_t tOnce = 0;
   const float yum = 1 - expf(-(float)(t - tOnce) / 90.0f);
@@ -389,7 +416,7 @@ void loop() {
   v.olcum[olcum::TURBO] = ibre[1];
 
   int x = 0, dy = 0;
-  const bool basili = dokunmatik::basili(&x, &dy, ayarlar.cevir);
+  const bool basili = uyari::dokunus(dokunmatik::basili(&x, &dy, ayarlar.cevir));
   {
     const Istek i = parmak(basili, x, dy, t, v);
     if (i.tur == AYAR_DEGISTI) {
@@ -410,11 +437,18 @@ void loop() {
   }
   static bool bootOnce = false;  // BOOT tusu: sonraki sayfa (dokunmatik calismazsa yedek)
   const bool boot = digitalRead(0) == LOW;
-  if (boot && !bootOnce) sayfaDegis((sayfa + 1) % SAYFA_SAYI);
+  if (boot && !bootOnce) {
+    const int u = uyari::gosterilen();
+    if (u >= 0) uyari::durum[u].sustu = true;
+    else sayfaDegis((sayfa + 1) % SAYFA_SAYI);
+  }
   bootOnce = boot;
   kronoModu = sayfa == HIZLANMA;
 
-  ciz(v, t, satirBas);
+  uyariVar = uyari::susturulmusVar();
+  const int u = uyari::gosterilen();
+  if (u >= 0) uyari::ciz(u, v, t, satirBas);
+  else ciz(v, t, satirBas);
   static uint32_t kareSayi = 0, sayacZ = 0;
   kareSayi++;
   if (t - sayacZ >= 5000) {
