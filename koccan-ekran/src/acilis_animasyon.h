@@ -3,9 +3,11 @@
 #pragma once
 #include <math.h>
 #include <stdint.h>
+#include "acilis_amg.h"
 #include "acilis_yazi.h"
 
-#define ACILIS_SURE_MS 3800
+#define YILDIZ_SURE_MS 3200
+#define ACILIS_SURE_MS 5400
 #define ACILIS_MAX_W 480
 
 // Bir satir RGB565 piksel basar.
@@ -25,7 +27,7 @@ static inline uint16_t gri565(float g) {  // hafif soguk gumus tonu
 }
 
 // t anindaki kareyi cizer (ekranin yalnizca logo ve yazi bolgesi).
-static void kare(int W, int H, uint32_t t, AcilisSatir satir) {
+static void yildizKare(int W, int H, uint32_t t, AcilisSatir satir) {
   static uint16_t buf[ACILIS_MAX_W];
   const bool yazili = W >= YAZI_W && H >= 160;
   const int kisa = W < H ? W : H;
@@ -41,7 +43,7 @@ static void kare(int W, int H, uint32_t t, AcilisSatir satir) {
   const float dipR = R * 0.125f;  // kollar arasindaki girintinin yaricapi
   const float PI2 = 6.2831853f;
 
-  const float sonme = 1.0f - yumusak(ara(t, 3400, 3750));
+  const float sonme = 1.0f - yumusak(ara(t, 2850, 3150));
   const float halka = yumusak(ara(t, 0, 1000)) * PI2;
   const bool halkaBitti = t >= 1000;
   float kol = 1.0f - ara(t, 750, 1450);
@@ -113,6 +115,51 @@ static void kare(int W, int H, uint32_t t, AcilisSatir satir) {
       satir(yx, yy + j, YAZI_W, buf);
     }
   }
+}
+
+// AMG sahnesi: cizgiler soldan girer, yazi acilir, parlama gecer, kirmizi cizgi uzar.
+static void amgKare(int W, int H, uint32_t t, AcilisSatir satir) {
+  static uint16_t buf[ACILIS_MAX_W];
+  static const uint8_t SERIT[5][2] = {{0, 4}, {9, 6}, {20, 8}, {33, 10}, {48, 12}};  // yer, genislik
+  const int GW = 74 + AMG_W, GH = AMG_H + 14;
+  if (W < GW + 4 || H < GH) return;
+  const int solX = (W - GW) / 2, ustY = (H - GH) / 2;
+  const float sonme = 1.0f - yumusak(ara(t, 1850, 2150));
+  const float acik = yumusak(ara(t, 350, 950)) * (AMG_W + 14);
+  const float parla = -40 + (GW + 80) * ara(t, 950, 1500);
+  const float cizgi = yumusak(ara(t, 500, 1200)) * GW;
+  for (int j = 0; j < GH; j++) {
+    const float yat = (AMG_H - 1 - j) * 0.21f;  // italik egimi
+    for (int i = 0; i < GW; i++) {
+      float g = 0, kir = 0;
+      if (j < AMG_H) {
+        for (int k = 0; k < 5; k++) {
+          const float gir = 1 - yumusak(ara(t, k * 60.0f, 350 + k * 60.0f));
+          const float x = i + 0.5f - (SERIT[k][0] + yat - gir * 90);
+          const float a = sinirla(x + 0.5f) * sinirla(SERIT[k][1] - x + 0.5f);
+          if (k == 4) kir = fmaxf(kir, a); else g = fmaxf(g, a * 0.8f);
+        }
+        if (i >= 74) g = fmaxf(g, AMG[j * AMG_W + i - 74] / 255.0f * sinirla((acik - (i - 74) + yat) / 6) * (0.98f - 0.35f * j / AMG_H));
+        const float p = 1 - fabsf(i - yat - parla) / 16;
+        if (p > 0) { g += g * p * 0.7f; }
+      } else if (j >= GH - 3 && i < cizgi) {
+        kir = 1;
+      }
+      g *= sonme;
+      kir *= sonme;
+      const float kr = g > kir * 0.88f ? g : kir * 0.88f, kb = g > kir * 0.08f ? g : kir * 0.08f;
+      const float kg = g > kir * 0.04f ? g : kir * 0.04f;
+      buf[i] = (gri565(kr) & 0xF800) | (gri565(kg) & 0x07E0) | (gri565(kb) & 0x001F);
+    }
+    satir(solX, ustY + j, GW, buf);
+  }
+}
+
+static void kare(int W, int H, uint32_t t, AcilisSatir satir) {
+  static bool yildizBitti = false;
+  if (t < YILDIZ_SURE_MS) { yildizBitti = false; yildizKare(W, H, t, satir); return; }
+  if (!yildizBitti) { yildizBitti = true; yildizKare(W, H, YILDIZ_SURE_MS, satir); }  // ekrani karart
+  amgKare(W, H, t - YILDIZ_SURE_MS, satir);
 }
 
 #ifdef ARDUINO

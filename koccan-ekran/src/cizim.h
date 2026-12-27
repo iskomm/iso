@@ -46,6 +46,37 @@ static void kutu(int x, int y, int w, int h, float r, Renk c) {
     if (i >= 0 && i < EN) S.px[i] = p;
 }
 
+// Yana yatik dolu kutu (paralelkenar): ust kenar "yat" piksel sagda
+static void egik(int x, int y, int w, int h, float yat, Renk c) {
+  const int j = S.y - y;
+  if (j < 0 || j >= h || w <= 0) return;
+  const float sol = x + yat * (h - 1 - j) / h, sag = sol + w;
+  const int a = (int)sol, b = (int)sag;
+  nokta(a, c, 1.0f - (sol - a));
+  nokta(b, c, sag - b);
+  const uint16_t p = r565(c);
+  for (int i = a + 1; i < b; i++)
+    if (i >= 0 && i < EN) S.px[i] = p;
+}
+
+// Karbon fiber dokulu zemin
+static void karbon() {
+  static uint16_t doku[16][16];
+  static bool hazir = false;
+  if (!hazir) {
+    for (int y = 0; y < 16; y++)
+      for (int x = 0; x < 16; x++) {
+        const bool dik = (((x >> 2) + (y >> 2)) & 3) < 2;  // 2/2 dimi dokuma
+        const float u = ((dik ? x : y) & 3) / 3.0f;
+        const float g = (dik ? 0.085f : 0.035f) + 0.03f * (1 - fabsf(2 * u - 1));
+        doku[y][x] = r565({g, g, g * 1.05f});
+      }
+    hazir = true;
+  }
+  const uint16_t *d = doku[S.y & 15];
+  for (int i = 0; i < EN; i++) S.px[i] = d[i & 15];
+}
+
 static void halka(float cx, float cy, float r, float kal, Renk c, float a) {
   const float dy = S.y + 0.5f - cy;
   if (a <= 0.01f || fabsf(dy) > r + kal) return;
@@ -85,6 +116,12 @@ static int kodSira(const char *&p) {
   if (c >= '0' && c <= '9') return c - '0';
   return c == 'P' ? 16 : (c == 'U' ? 17 : c - 'A' + 10);
 }
+static int markaSira(const char *&p) {  // yalnizca "KOCCAN" sirayla
+  static const char H[] = "KO?CAN";
+  const char c = *p++;
+  if ((uint8_t)c >= 0x80) { p++; return 2; }
+  return (int)(strchr(H, c) - H);
+}
 static int metinSira(const char *&p) {  // UTF-8, Turkce harfler dahil
   static const uint8_t TR[13][2] = {{0xC3, 0x87}, {0xC4, 0x9E}, {0xC4, 0xB0}, {0xC3, 0x96}, {0xC5, 0x9E},
                                     {0xC3, 0x9C}, {0xC3, 0xA7}, {0xC4, 0x9F}, {0xC4, 0xB1}, {0xC3, 0xB6},
@@ -103,6 +140,7 @@ struct Font { const uint8_t *veri; const uint16_t *yer; const uint8_t *en; int h
 static const Font BUYUK = {BUYUK_VERI, BUYUK_YER, BUYUK_EN, BUYUK_H, rakamSira};
 static const Font ORTA = {ORTA_VERI, ORTA_YER, ORTA_EN, ORTA_H, rakamSira};
 static const Font KOD = {KOD_VERI, KOD_YER, KOD_EN, KOD_H, kodSira};
+static const Font MARKA = {MARKA_VERI, MARKA_YER, MARKA_EN, MARKA_H, markaSira};
 static const Font KUCUK = {KUCUK_VERI, KUCUK_YER, KUCUK_EN, KUCUK_H, metinSira};
 
 static int genislik(const char *s, const Font &f) {
