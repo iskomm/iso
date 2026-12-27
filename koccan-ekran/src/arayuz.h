@@ -593,7 +593,7 @@ static Istek parmak(bool basili, int x, int y, uint32_t t, const Veri &v) {
   } else if (basili) {
     sonX = x;
     const int dx = x - x0;
-    if (!surukle && (dx > 14 || dx < -14) && abs(dx) > abs(y - y0)) surukle = true;
+    if (!surukle && (dx > 24 || dx < -24) && abs(dx) > abs(y - y0)) surukle = true;
     if (surukle) kayma = dx > 319 ? 319 : (dx < -319 ? -319 : dx);
   } else if (onceki) {
     const int dx = sonX - x0;

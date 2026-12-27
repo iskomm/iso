@@ -360,7 +360,6 @@ static void ayarYukle() {
 
 void setup() {
   Serial.begin(115200);
-  pinMode(0, INPUT_PULLUP);
   dokunmatik::basla();
   tft.init();
   tft.setSwapBytes(true);
@@ -383,6 +382,7 @@ void setup() {
   // Bluetooth baglantisi arka planda kurulurken acilis oynar; ekrana dokununca atlanir.
   acilis::oynat(tft.width(), tft.height(), acilisSatir, [] { return digitalRead(dokunmatik::IRQ) == LOW; });
   for (int i = 0; i < 100 && digitalRead(dokunmatik::IRQ) == LOW; i++) delay(10);  // parmak kalksin
+  xTaskCreatePinnedToCore(dokunmatik::gorev, "dokunma", 3072, nullptr, 2, nullptr, 1);
   tft.fillScreen(TFT_BLACK);
   Serial.println("Acilis bitti");
 }
@@ -435,14 +435,6 @@ void loop() {
       istek = i;
     }
   }
-  static bool bootOnce = false;  // BOOT tusu: sonraki sayfa (dokunmatik calismazsa yedek)
-  const bool boot = digitalRead(0) == LOW;
-  if (boot && !bootOnce) {
-    const int u = uyari::gosterilen();
-    if (u >= 0) uyari::durum[u].sustu = true;
-    else sayfaDegis((sayfa + 1) % SAYFA_SAYI);
-  }
-  bootOnce = boot;
   kronoModu = sayfa == HIZLANMA;
 
   uyariVar = uyari::susturulmusVar();

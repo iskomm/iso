@@ -29,40 +29,71 @@ static int oku(uint8_t komut) {
   return (v >> 4) & 0xFFF;
 }
 
-static int ortanca(int a, int b, int c) {
-  return a > b ? (b > c ? b : (a > c ? c : a)) : (a > c ? a : (b > c ? c : b));
+// Bes olcumun ortancasi; olcumler birbirini tutmuyorsa -1 (parmak basarken/kalkarken)
+static int kararli(uint8_t komut) {
+  int d[5];
+  oku(komut);  // kanal degisince ilk olcum atilir
+  for (int i = 0; i < 5; i++) {
+    const int v = oku(komut);
+    int j = i;
+    for (; j > 0 && d[j - 1] > v; j--) d[j] = d[j - 1];
+    d[j] = v;
+  }
+  return d[3] - d[1] > 120 ? -1 : d[2];
 }
 
 static bool tekOku(int *hx, int *hy) {
   if (digitalRead(IRQ) == HIGH) return false;
   digitalWrite(CS, LOW);
-  oku(0xB1);
-  const int z = oku(0xB1) + 4095 - oku(0xC1);  // basinc: hafif temasta konum guvenilmez
-  oku(0x91);
-  *hx = ortanca(oku(0x91), oku(0x91), oku(0x91));
-  oku(0xD1);
-  *hy = ortanca(oku(0xD1), oku(0xD1), oku(0xD1));
-  oku(0xD0);  // cevirici kapali, IRQ acik
+  *hx = kararli(0x90);
+  *hy = kararli(0xD0);
   digitalWrite(CS, HIGH);
-  return z > 300;
+  delayMicroseconds(5);
+  return *hx >= 0 && *hy >= 0 && digitalRead(IRQ) == LOW;  // okurken parmak kalkmadi
 }
 
-// Parmak ekrandayken true ve konum doner.
+// Dokunmatik ayri gorevde saniyede ~100 kez okunur: cizim surerken yapilan kisa
+// dokunuslar da kacmaz. durum: 31. bit basili, 30. bit yeni dokunus, x << 8 | y
+static volatile uint32_t durum = 0;
+static portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
+
+static void gorev(void *) {
+  int bos = 0, red = 0;
+  bool basili = false;
+  for (;;) {
+    int hx = -1, hy = -1;
+    if (tekOku(&hx, &hy)) {
+      const int x = constrain((hx - HX0) * 320 / (HX1 - HX0), 0, 319);
+      const int y = constrain((hy - HY0) * 240 / (HY1 - HY0), 0, 239);
+      portENTER_CRITICAL(&mux);
+      durum = (durum & 1u << 30) | (basili ? 0 : 1u << 30) | 1u << 31 | x << 8 | y;
+      portEXIT_CRITICAL(&mux);
+      if (!basili) Serial.printf("dokunma ham %d,%d ekran %d,%d\n", hx, hy, x, y);
+      basili = true;
+      bos = red = 0;
+    } else {
+      if (digitalRead(IRQ) == LOW && ++red == 50) Serial.printf("dokunma okunamiyor, ham %d,%d\n", hx, hy);
+      if (basili && ++bos >= 3) {  // ~30 ms: anlik kopma birakma sayilmaz
+        basili = false;
+        portENTER_CRITICAL(&mux);
+        durum = durum & ~(1u << 31);
+        portEXIT_CRITICAL(&mux);
+      }
+    }
+    delay(10);
+  }
+}
+
+// Parmak ekrandayken (ya da son bakistan beri dokunup kalktiysa bir kez) true doner.
 static bool basili(int *x, int *y, bool cevrik) {
-  static bool onceki = false;
-  int hx, hy;
-  bool var = tekOku(&hx, &hy);
-  for (int i = 0; i < 2 && !var && onceki; i++) {  // anlik kopmayi birakma sayma
-    delay(3);
-    var = tekOku(&hx, &hy);
-  }
-  if (var) {
-    *x = constrain((hx - HX0) * 320 / (HX1 - HX0), 0, 319);
-    *y = constrain((hy - HY0) * 240 / (HY1 - HY0), 0, 239);
-    if (cevrik) { *x = 319 - *x; *y = 239 - *y; }
-    if (!onceki) Serial.printf("dokunma ham %d,%d ekran %d,%d\n", hx, hy, *x, *y);
-  }
-  onceki = var;
-  return var;
+  portENTER_CRITICAL(&mux);
+  const uint32_t d = durum;
+  durum = d & ~(1u << 30);
+  portEXIT_CRITICAL(&mux);
+  if (!(d >> 30)) return false;
+  *x = d >> 8 & 0x1FF;
+  *y = d & 0xFF;
+  if (cevrik) { *x = 319 - *x; *y = 239 - *y; }
+  return true;
 }
 }  // namespace dokunmatik
