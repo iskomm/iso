@@ -163,11 +163,11 @@ static void kare(int W, int H, uint32_t t, AcilisSatir satir) {
 }
 
 #ifdef ARDUINO
-// setup() icinde, ekran baslatilip siyaha boyandiktan sonra bir kez cagir.
-static void oynat(int W, int H, AcilisSatir satir) {
+// setup() icinde, ekran siyaha boyandiktan sonra bir kez cagir. gec() true donerse atlar.
+static void oynat(int W, int H, AcilisSatir satir, bool (*gec)()) {
   const uint32_t bas = millis();
   uint32_t t;
-  while ((t = millis() - bas) < ACILIS_SURE_MS) {
+  while ((t = millis() - bas) < ACILIS_SURE_MS && !gec()) {
     kare(W, H, t, satir);
     delay(1);  // diger gorevlere (Bluetooth, watchdog) nefes
   }
