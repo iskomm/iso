@@ -20,6 +20,7 @@ Preferences ayar;
 static Veri veri;  // iki cekirdek paylasir, yalnizca kilit altinda erisilir
 static uint32_t olcumZ[olcum::SAYI];
 static uint8_t okunacak[4];  // ekranda secili degerler, ilki buyuk kadran
+static volatile bool kronoModu = false;  // 0-100 sayfasi acik
 static Istek istek = {YOK, 0};
 static SemaphoreHandle_t kilitSem;
 struct Kilit {
@@ -224,6 +225,23 @@ static bool turOku() {
   return geldi;
 }
 
+// 0-100 sayfasinda yalnizca hiz okunur ki okuma olabildigince sik olsun.
+static bool kronoOku() {
+  uint8_t b;
+  const uint32_t t0 = millis();
+  if (!pidSor(0x0D) || !obd::baytlar(y, 0x0D, &b, 1)) return false;
+  const uint32_t t1 = millis();
+  olcumYaz(olcum::HIZ, b);
+  float yeni = 0;
+  {
+    Kilit k;
+    if (veri.krono.ekle(b, (t0 + t1) / 2.0f) && (veri.rekor <= 0 || veri.krono.sure100 < veri.rekor))
+      yeni = veri.rekor = veri.krono.sure100;
+  }
+  if (yeni > 0) ayar.putFloat("rekor", yeni);
+  return true;
+}
+
 static void oku() {
   int hata = 0;
   while (bt.connected() && hata < 20) {  // uzun sure yanit yoksa yeniden tani
@@ -233,7 +251,15 @@ static void oku() {
       if (i.tur == ARIZA_OKU) arizaOku();
       if (i.tur == ARIZA_SIL) arizaSil();
     }
-    if (turOku()) hata = 0;
+    bool geldi;
+    { Kilit k; geldi = veri.destek[olcum::HIZ]; }
+    if (kronoModu && geldi) {
+      geldi = kronoOku();
+    } else {
+      { Kilit k; veri.krono.birak(); }
+      geldi = turOku();
+    }
+    if (geldi) hata = 0;
     else { hata++; delay(100); }
   }
 }
@@ -252,7 +278,7 @@ static void obdGorevi(void *) {
       for (const char *k : KURULUM) sor(k, y, sizeof y, 1000);
     }
     baglantiYaz(KONTAK_YOK);
-    { Kilit k; veri.ariza = OKUNMADI; veri.kayitli.adet = veri.bekleyen.adet = 0; }
+    { Kilit k; veri.krono.birak(); veri.ariza = OKUNMADI; veri.kayitli.adet = veri.bekleyen.adet = 0; }
     bool hazir = false;
     while (bt.connected() && !istekVar() && !(hazir = aracTani())) delay(1500);
     if (!hazir) continue;
@@ -327,6 +353,7 @@ void setup() {
   kilitSem = xSemaphoreCreateMutex();
   const String ad = ayar.getString("ad", VARSAYILAN_ADAPTOR);
   strncpy(veri.adaptor, ad.length() ? ad.c_str() : "Adsız cihaz", sizeof veri.adaptor - 1);
+  veri.rekor = ayar.getFloat("rekor", 0);
   xTaskCreatePinnedToCore(obdGorevi, "obd", 8192, nullptr, 1, nullptr, 0);
 
   // Bluetooth baglantisi arka planda kurulurken acilis oynar; ekrana dokununca atlanir.
@@ -351,7 +378,7 @@ void loop() {
   tOnce = t;
   static int ibreNo[2] = {-1, -1};
   static float ibre[2];
-  const int hedefNo[2] = {kutular[0], olcum::TURBO};
+  const int hedefNo[2] = {sayfa == HIZLANMA ? (int)olcum::HIZ : (int)kutular[0], olcum::TURBO};
   for (int i = 0; i < 2; i++) {
     const int no = hedefNo[i];
     const float yeni = v.olcum[no];
@@ -371,6 +398,10 @@ void loop() {
       ayar.putBytes("kutu4", kutular, sizeof kutular);
       Kilit k;
       memcpy(okunacak, kutular, sizeof kutular);
+    } else if (i.tur == REKOR_SIL) {
+      ayar.putFloat("rekor", 0);
+      Kilit k;
+      veri.rekor = 0;
     } else if (i.tur != YOK) {
       Kilit k;
       istek = i;
@@ -380,6 +411,7 @@ void loop() {
   const bool boot = digitalRead(0) == LOW;
   if (boot && !bootOnce) sayfaDegis((sayfa + 1) % SAYFA_SAYI);
   bootOnce = boot;
+  kronoModu = sayfa == HIZLANMA;
 
   ciz(v, t, satirBas);
   static uint32_t kareSayi = 0, sayacZ = 0;

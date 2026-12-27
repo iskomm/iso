@@ -4,6 +4,7 @@
 #include "acilis_amg.h"
 #include "ariza_metin.h"
 #include "cizim.h"
+#include "kronometre.h"
 #include "obd_cozum.h"
 #include "olcumler.h"
 
@@ -12,7 +13,7 @@ using namespace cizim;
 
 enum Baglanti { BAGLANIYOR, TARANIYOR, SECIM_BEKLIYOR, KONTAK_YOK, HAZIR };
 enum ArizaDurum { OKUNMADI, OKUNUYOR, OKUNDU, OKUNAMADI, SILINIYOR, SILINEMEDI };
-enum IstekTur { YOK, TARA, BAGLAN, ARIZA_OKU, ARIZA_SIL, AYAR_DEGISTI, KUTU_DEGISTI };
+enum IstekTur { YOK, TARA, BAGLAN, ARIZA_OKU, ARIZA_SIL, AYAR_DEGISTI, KUTU_DEGISTI, REKOR_SIL };
 struct Istek { IstekTur tur; int no; };
 
 static const int CIHAZ_MAX = 12;
@@ -27,6 +28,8 @@ struct Veri {
   float olcum[olcum::SAYI];
   ArizaDurum ariza;
   obd::Kodlar kayitli, bekleyen;
+  krono::Kronometre krono;
+  float rekor;  // en iyi 0-100, sn; 0: yok
   int cihazSayi;
   Cihaz cihaz[CIHAZ_MAX];
 };
@@ -39,9 +42,9 @@ static const AyarTanim AYAR[3] = {
 static const Ayarlar ILK_AYAR = {{100, 100, 100}, false, false};
 static Ayarlar ayarlar = ILK_AYAR;
 
-enum Sayfa { GOSTERGE, ARIZA, BLUETOOTH, AYARLAR, SAYFA_SAYI };
+enum Sayfa { GOSTERGE, HIZLANMA, ARIZA, BLUETOOTH, AYARLAR, SAYFA_SAYI };
 static int sayfa = GOSTERGE, listeBas = 0;
-static bool silOnay = false;
+static bool silOnay = false, rekorOnay = false;
 static int kutuNo = -1;  // secimi acik olan gosterge kutusu
 static uint8_t kutular[4] = {olcum::AFR, olcum::DEVIR, olcum::SU, olcum::AKU};  // ilki buyuk kadran
 
@@ -54,7 +57,7 @@ static const int UST = 24, ALT = 204;      // ust cubuk ve alt sekme sinirlari
 static const int LISTE_Y = 52, SATIR_H = 29, LISTE_N = 4;
 static const int DUG_Y = 172, DUG_H = 28;  // sayfa dugmeleri
 
-static void sayfaDegis(int s) { sayfa = s; listeBas = 0; silOnay = false; kutuNo = -1; }
+static void sayfaDegis(int s) { sayfa = s; listeBas = 0; silOnay = rekorOnay = false; kutuNo = -1; }
 
 // Gumus cerceveli koyu panel
 static void panel(int x, int y, int w, int h, float r = 6) {
@@ -244,6 +247,47 @@ static void secimCiz(const Veri &v) {
   }
 }
 
+// 0-100 sayfasi: ayni kadran, ortada kronometre
+static void hizlanmaCiz(const Veri &v, uint32_t t) {
+  const krono::Kronometre &k = v.krono;
+  const bool hizVar = v.olcumVar[olcum::HIZ], bagli = v.baglanti == HAZIR;
+  const float hiz = v.olcum[olcum::HIZ];
+  kadranCiz(olcum::HIZ, hizVar ? kis(hiz / olcum::LISTE[olcum::HIZ].cok) : -1);
+  const char *durum = "HAZIR";
+  Renk c = YESIL;
+  float sure = 0;
+  if (!bagli) { durum = "Bağlı değil"; c = SOLUK; }
+  else if (!v.destek[olcum::HIZ]) { durum = "Araçta yok"; c = SOLUK; }
+  else if (k.durum == krono::DURMALI) { durum = "Aracı durdur"; c = TURUNCU; }
+  else if (k.durum == krono::KOSU) {
+    durum = "0-100";
+    c = KIRMIZI;
+    sure = fmaxf(0, (t - k.baslangic) / 1000.0f);
+  } else if (k.durum == krono::BITTI) {
+    durum = v.rekor > 0 && k.sure100 <= v.rekor ? "REKOR" : "BİTTİ";
+    sure = k.sure100;
+  }
+  char s[16];
+  yazi(113, 68, durum, KUCUK, c, ORTALA);
+  snprintf(s, sizeof s, "%.2f", (double)fminf(sure, 99.99f));
+  yazi(111, 87, s, BUYUK, BEYAZ, ORTALA);
+  yazi(113, 111, "sn", KUCUK, SOLUK, ORTALA);
+  kutu(75, 129, 76, 1, 0, SOLUK);
+  if (hizVar) snprintf(s, sizeof s, "%.0f km/h", (double)hiz);
+  else strcpy(s, "-- km/h");
+  yazi(113, 132, s, KUCUK, BEYAZ, ORTALA);
+
+  static const char *const AD[] = {"0-50", "0-100", "Rekor"};
+  const float d[] = {k.sure50, k.sure100, v.rekor};
+  for (int i = 0; i < 3; i++) {
+    if (d[i] > 0) snprintf(s, sizeof s, "%.2f", (double)d[i]);
+    else strcpy(s, "--");
+    if (i == 2 && rekorOnay) s[0] = 0;
+    bilgiKarti(28 + i * 59, AD[i], s, "sn", i == 2 ? YESIL : BEYAZ);
+  }
+  if (rekorOnay) yazi(270, 176, "Silinsin mi?", KUCUK, KIRMIZI, ORTALA);
+}
+
 static bool arizaMesgul(const Veri &v) { return v.ariza == OKUNUYOR || v.ariza == SILINIYOR; }
 
 static void donen(float cx, float cy, uint32_t t) {  // bekleme animasyonu
@@ -408,10 +452,13 @@ static inline uint16_t renkAyarla(uint16_t p) {
   return (uint16_t)(tablo5[p >> 11] << 11 | tablo6[(p >> 5) & 63] << 5 | tablo5[p & 31]);
 }
 
+// Alt sekmelerin sol kenarlari (sonuncusu bitis)
+static const int SEKME[SAYFA_SAYI + 1] = {4, 80, 138, 202, 248, 320};
+
 typedef void (*SatirBas)(int x, int y, int w, const uint16_t *renkler);
 
 static void ciz(const Veri &v, uint32_t t, SatirBas bas) {
-  static const char *const AD[] = {"Gösterge", "Arıza", "Bluetooth", "Ayarlar"};
+  static const char *const AD[] = {"Gösterge", "0-100", "Arıza", "BT", "Ayarlar"};
   static const char *const DURUM[] = {"Bağlanıyor", "Aranıyor", "Cihaz seç", "Kontak yok", "Bağlı"};
   const int top = v.kayitli.adet + v.bekleyen.adet;
   if (listeBas >= (sayfa == ARIZA ? top : v.cihazSayi)) listeBas = 0;
@@ -436,21 +483,22 @@ static void ciz(const Veri &v, uint32_t t, SatirBas bas) {
     } else if (S.y < ALT) {
       if (sayfa == GOSTERGE && kutuNo >= 0) secimCiz(v);
       else if (sayfa == GOSTERGE) gostergeCiz(v);
+      else if (sayfa == HIZLANMA) hizlanmaCiz(v, t);
       else if (sayfa == ARIZA) arizaCiz(v, t);
       else if (sayfa == BLUETOOTH) bluetoothCiz(v, t);
       else ayarCiz();
     } else {
       for (int i = 0; i < SAYFA_SAYI; i++) {
-        const int x = 4 + i * 79;
+        const int x = SEKME[i], w = SEKME[i + 1] - x - 8;
         const bool sec = i == sayfa;
         const float k = kis((S.y - ALT) / 34.0f);
-        egik(x, ALT + 2, 70, 32, 6, sec ? karis(VURGU, {0.35f, 0, 0.03f}, k) : karis(KART2, KART, k));
-        egik(x, ALT + 2, 70, 1, 0, sec ? BEYAZ : GUMUS);
-        yazi(x + 37, ALT + 9, AD[i], KUCUK, i == sayfa ? BEYAZ : SOLUK, ORTALA);
+        egik(x, ALT + 2, w, 32, 6, sec ? karis(VURGU, {0.35f, 0, 0.03f}, k) : karis(KART2, KART, k));
+        egik(x, ALT + 2, w, 1, 0, sec ? BEYAZ : GUMUS);
+        yazi(x + w / 2 + 3, ALT + 9, AD[i], KUCUK, i == sayfa ? BEYAZ : SOLUK, ORTALA);
       }
       if (top) {  // Ariza sekmesinde kod sayisi
-        halka(149, ALT + 12, 4.5f, 9, BEYAZ, 1);
-        yazi(149, ALT + 4, s, KUCUK, VURGU, ORTALA);
+        halka(195, ALT + 12, 4.5f, 9, BEYAZ, 1);
+        yazi(195, ALT + 4, s, KUCUK, VURGU, ORTALA);
       }
     }
     bas(0, S.y, EN, S.px);
@@ -459,7 +507,12 @@ static void ciz(const Veri &v, uint32_t t, SatirBas bas) {
 
 static Istek dokun(int x, int y, const Veri &v) {
   const Istek yok = {YOK, 0};
-  if (y >= ALT) { sayfaDegis(x * SAYFA_SAYI / EN); return yok; }
+  if (y >= ALT) {
+    int s = SAYFA_SAYI - 1;
+    while (s > 0 && x < SEKME[s]) s--;
+    sayfaDegis(s);
+    return yok;
+  }
   const bool dug = y >= DUG_Y - 3 && y < ALT, sol = x < 160;
   const bool liste = y >= LISTE_Y && y < LISTE_Y + LISTE_N * SATIR_H;
   if (sayfa == GOSTERGE) {
@@ -472,6 +525,13 @@ static Istek dokun(int x, int y, const Veri &v) {
     kutular[kutuNo] = (uint8_t)no;
     kutuNo = -1;
     return {KUTU_DEGISTI, 0};
+  }
+  if (sayfa == HIZLANMA) {  // rekor kutusuna iki kez dokun: sil
+    const bool rekorda = x >= 222 && y >= 144 && y < 203;
+    const bool sil = rekorda && rekorOnay;
+    rekorOnay = rekorda && !rekorOnay && v.rekor > 0;
+    if (sil) return {REKOR_SIL, 0};
+    return yok;
   }
   if (sayfa == ARIZA) {
     const int top = v.kayitli.adet + v.bekleyen.adet;
