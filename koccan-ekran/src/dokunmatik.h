@@ -33,23 +33,36 @@ static int ortanca(int a, int b, int c) {
   return a > b ? (b > c ? b : (a > c ? c : a)) : (a > c ? a : (b > c ? c : b));
 }
 
-// Yeni bir dokunusta bir kez true doner.
-static bool basildi(int *x, int *y, bool cevrik) {
-  static bool onceki = false;
-  if (digitalRead(IRQ) == HIGH) { onceki = false; return false; }
-  if (onceki) return false;
+static bool tekOku(int *hx, int *hy) {
+  if (digitalRead(IRQ) == HIGH) return false;
   digitalWrite(CS, LOW);
-  oku(0x90);
-  const int hx = ortanca(oku(0x90), oku(0x90), oku(0x90));
-  oku(0xD0);
-  const int hy = ortanca(oku(0xD0), oku(0xD0), oku(0xD0));
+  oku(0xB1);
+  const int z = oku(0xB1) + 4095 - oku(0xC1);  // basinc: hafif temasta konum guvenilmez
+  oku(0x91);
+  *hx = ortanca(oku(0x91), oku(0x91), oku(0x91));
+  oku(0xD1);
+  *hy = ortanca(oku(0xD1), oku(0xD1), oku(0xD1));
+  oku(0xD0);  // cevirici kapali, IRQ acik
   digitalWrite(CS, HIGH);
-  if (digitalRead(IRQ) == HIGH) return false;  // okurken parmak kalkti
-  onceki = true;
-  *x = constrain((hx - HX0) * 320 / (HX1 - HX0), 0, 319);
-  *y = constrain((hy - HY0) * 240 / (HY1 - HY0), 0, 239);
-  if (cevrik) { *x = 319 - *x; *y = 239 - *y; }
-  Serial.printf("dokunma ham %d,%d ekran %d,%d\n", hx, hy, *x, *y);
-  return true;
+  return z > 300;
+}
+
+// Parmak ekrandayken true ve konum doner.
+static bool basili(int *x, int *y, bool cevrik) {
+  static bool onceki = false;
+  int hx, hy;
+  bool var = tekOku(&hx, &hy);
+  for (int i = 0; i < 2 && !var && onceki; i++) {  // anlik kopmayi birakma sayma
+    delay(3);
+    var = tekOku(&hx, &hy);
+  }
+  if (var) {
+    *x = constrain((hx - HX0) * 320 / (HX1 - HX0), 0, 319);
+    *y = constrain((hy - HY0) * 240 / (HY1 - HY0), 0, 239);
+    if (cevrik) { *x = 319 - *x; *y = 239 - *y; }
+    if (!onceki) Serial.printf("dokunma ham %d,%d ekran %d,%d\n", hx, hy, *x, *y);
+  }
+  onceki = var;
+  return var;
 }
 }  // namespace dokunmatik

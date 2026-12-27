@@ -1,6 +1,8 @@
-// Koccan arayuzu: Gosterge / Ariza / Bluetooth / Ayarlar sayfalari (320x240, dokunmatik)
+// Koccan arayuzu: Gosterge / 0-100 / Ariza / Bluetooth / Ayarlar.
+// Sayfalar parmakla saga sola kaydirilir (320x240).
 #pragma once
 #include <stdio.h>
+#include <stdlib.h>
 #include "acilis_amg.h"
 #include "ariza_metin.h"
 #include "cizim.h"
@@ -53,9 +55,9 @@ static const Renk BEYAZ = {1, 1, 1}, SOLUK = {0.62f, 0.63f, 0.66f}, GUMUS = {0.4
 static const Renk VURGU = {0.88f, 0.04f, 0.10f}, KIRMIZI = {0.95f, 0.15f, 0.12f};  // AMG kirmizisi
 static const Renk MAVI = {0.10f, 0.50f, 1.0f}, YESIL = {0.15f, 0.85f, 0.45f}, TURUNCU = {1.0f, 0.60f, 0.10f};
 
-static const int UST = 24, ALT = 204;      // ust cubuk ve alt sekme sinirlari
-static const int LISTE_Y = 52, SATIR_H = 29, LISTE_N = 4;
-static const int DUG_Y = 172, DUG_H = 28;  // sayfa dugmeleri
+static const int UST = 24, ALT = 228;      // ust cubuk ve alttaki sayfa noktalari
+static const int LISTE_Y = 52, SATIR_H = 29, LISTE_N = 5;
+static const int DUG_Y = 198, DUG_H = 28;  // sayfa dugmeleri
 
 static void sayfaDegis(int s) { sayfa = s; listeBas = 0; silOnay = rekorOnay = false; kutuNo = -1; }
 
@@ -79,19 +81,21 @@ static Renk afrRengi(float afr) {
   return karis(TURUNCU, KIRMIZI, kis((afr - 16.5f) / 2));
 }
 
+static const int KUTU_X = 211, KUTU_Y = 28, KUTU_H = 67;  // sagdaki uc kutu
+
 static void bilgiKarti(int y, const char *ad, const char *deger, const char *birim, Renk c) {
-  panel(226, y, 88, 54);
-  egik(231, y + 24, 26, 2, 1, VURGU);
-  yazi(234, y + 5, ad, KUCUK, SOLUK);
-  yazi(306, y + 5, birim, KUCUK, SOLUK, SAG);
-  yazi(269, y + 30, deger, ORTA, c, ORTALA);
+  panel(KUTU_X, y, 104, KUTU_H - 5);
+  egik(KUTU_X + 5, y + 25, 30, 2, 1, VURGU);
+  yazi(KUTU_X + 9, y + 6, ad, KUCUK, SOLUK);
+  yazi(KUTU_X + 95, y + 6, birim, KUCUK, SOLUK, SAG);
+  yazi(KUTU_X + 51, y + 33, deger, ORTA, c, ORTALA);
 }
 
 // --- Buyuk kadran (AMG gosterge saati duzeni) ---
-static const float CX = 113, CY = 115, ACI = 2.2689280f;  // -130..+130 derece
-static const float RD = 82, RI = 70;                      // cizgi bandinin dis/ic yaricapi
-struct HalkaNokta { uint8_t x, bant, serit, bos; uint16_t oran, r; };  // saydamliklar 0-255
-static const int HALKA_MAX = 3200, HALKA_Y0 = 32, HALKA_N = 140;
+static const float CX = 106, CY = 127, ACI = 2.2689280f;  // -130..+130 derece
+static const float RD = 92, RI = 79;                      // cizgi bandinin dis/ic yaricapi
+struct HalkaNokta { uint8_t x, bant, serit, r; uint16_t oran; };  // bant/serit: saydamlik, r: RI-1'den uzaklik x16
+static const int HALKA_MAX = 3200, HALKA_Y0 = 33, HALKA_N = 158;
 static HalkaNokta halkaNokta[HALKA_MAX];
 static uint16_t halkaSatir[HALKA_N + 1];
 
@@ -109,7 +113,7 @@ static void halkaKur() {
       HalkaNokta &p = halkaNokta[n++];
       p.x = x;
       p.oran = (uint16_t)(kis((aci + ACI) / (2 * ACI)) * 65535);
-      p.r = (uint16_t)(r * 256);
+      p.r = (uint8_t)((r - RI + 1) * 16);
       p.bant = (uint8_t)(255 * kis(RD - r + 0.5f) * kis(r - RI + 0.5f));
       p.serit = (uint8_t)(255 * kis(RI + 2 - r + 0.5f));  // ic kenardaki renkli serit
     }
@@ -144,22 +148,22 @@ static void kadranCiz(int no, float oran) {  // oran 0-1, veri yoksa -1
       const float d = t.az + i * t.adim, a = -ACI + 2 * ACI * i / bolme;
       auto &e = sayi[sayiN++];
       snprintf(e.s, sizeof e.s, "%.*f", t.adim < 1 ? 1 : 0, (double)(no == olcum::DEVIR ? d / 1000 : d));
-      const float yar = 67 - genislik(e.s, OLCEK) * 0.5f * fabsf(sinf(a)) - OLCEK.h * 0.5f * fabsf(cosf(a));
+      const float yar = 76 - genislik(e.s, OLCEK) * 0.5f * fabsf(sinf(a)) - OLCEK.h * 0.5f * fabsf(cosf(a));
       e.x = (int16_t)lroundf(CX + yar * sinf(a));
       e.y = (int16_t)lroundf(CY - yar * cosf(a) - OLCEK.h * 0.5f);
     }
   }
   // Gumus cerceve ve siyah zemin
-  const float g = kis((S.y - 27) / 176.0f);
-  kutu(113 - 88, 115 - 88, 176, 176, 88, karis({0.85f, 0.86f, 0.88f}, {0.22f, 0.22f, 0.24f}, g));
-  kutu(113 - 86, 115 - 86, 172, 172, 86, {0.10f, 0.10f, 0.11f});
-  kutu(113 - 84, 115 - 84, 168, 168, 84, {0.012f, 0.012f, 0.015f});
+  const float g = kis((S.y - 28) / 198.0f);
+  kutu(106 - 99, 127 - 99, 198, 198, 99, karis({0.85f, 0.86f, 0.88f}, {0.22f, 0.22f, 0.24f}, g));
+  kutu(106 - 97, 127 - 97, 194, 194, 97, {0.10f, 0.10f, 0.11f});
+  kutu(106 - 94, 127 - 94, 188, 188, 94, {0.012f, 0.012f, 0.015f});
 
   const int j = S.y - HALKA_Y0;
   if (j >= 0 && j < HALKA_N)
     for (int k = halkaSatir[j]; k < halkaSatir[j + 1]; k++) {
       const HalkaNokta &p = halkaNokta[k];
-      const float r = p.r / 256.0f, yay = 2 * ACI * r / bolme;  // iki sayi arasi, piksel
+      const float r = p.r / 16.0f + RI - 1, yay = 2 * ACI * r / bolme;  // iki sayi arasi, piksel
       for (int yan = 0; yan < 2; yan++) {
         const float o = yan ? 1 - p.oran / 65535.0f : p.oran / 65535.0f;
         const int x = yan ? 2 * (int)CX - 1 - p.x : p.x;
@@ -175,12 +179,12 @@ static void kadranCiz(int no, float oran) {  // oran 0-1, veri yoksa -1
       }
     }
   for (int i = 0; i < sayiN; i++) yazi(sayi[i].x, sayi[i].y, sayi[i].s, OLCEK, BEYAZ, ORTALA);
-  if (S.y >= 172 && S.y < 172 + AMGK_H)  // alttaki AMG logosu
-    for (int i = 0; i < AMGK_W; i++) nokta(113 - AMGK_W / 2 + i, {0.9f, 0.9f, 0.92f}, AMGK[(S.y - 172) * AMGK_W + i] / 255.0f);
+  if (S.y >= 192 && S.y < 192 + AMGK_H)  // alttaki AMG logosu
+    for (int i = 0; i < AMGK_W; i++) nokta(106 - AMGK_W / 2 + i, {0.9f, 0.9f, 0.92f}, AMGK[(S.y - 192) * AMGK_W + i] / 255.0f);
   if (oran >= 0) {  // kisa kirmizi ibre
     const float a = -ACI + 2 * ACI * oran, si = sinf(a), co = -cosf(a);
-    cizgi(CX + 63 * si, CY + 63 * co, CX + 84 * si, CY + 84 * co, 5, {0.45f, 0, 0.02f});
-    cizgi(CX + 64 * si, CY + 64 * co, CX + 84 * si, CY + 84 * co, 3, {1.0f, 0.12f, 0.08f});
+    cizgi(CX + 71 * si, CY + 71 * co, CX + 94 * si, CY + 94 * co, 5, {0.45f, 0, 0.02f});
+    cizgi(CX + 72 * si, CY + 72 * co, CX + 94 * si, CY + 94 * co, 3, {1.0f, 0.12f, 0.08f});
   }
 }
 
@@ -208,16 +212,16 @@ static void gostergeCiz(const Veri &v) {
     br = afrRengi(d);
   }
   if (v.baglanti == HAZIR && !v.destek[no]) { birim = "Araçta yok"; br = SOLUK; }
-  yazi(113, 68, ad, KUCUK, SOLUK, ORTALA);
+  yazi(106, 74, ad, KUCUK, SOLUK, ORTALA);
   degerYaz(s, sizeof s, v, no);
-  yazi(111, 87, s, BUYUK, var && (d < o.alt || d > o.ust) ? KIRMIZI : BEYAZ, ORTALA);
-  yazi(113, 111, birim, KUCUK, br, ORTALA);
-  kutu(75, 129, 76, 1, 0, SOLUK);
+  yazi(104, 97, s, BUYUK, var && (d < o.alt || d > o.ust) ? KIRMIZI : BEYAZ, ORTALA);
+  yazi(106, 128, birim, KUCUK, br, ORTALA);
+  kutu(62, 148, 88, 1, 0, SOLUK);
   // Alt satir: turbo; kadranda zaten turbo varsa devir
   const int alt = no == olcum::TURBO ? (int)olcum::DEVIR : (int)olcum::TURBO;
   degerYaz(s, sizeof s, v, alt);
   strcat(s, alt == olcum::TURBO ? " bar" : " d/d");
-  yazi(113, 132, s, KUCUK, v.olcumVar[alt] ? BEYAZ : SOLUK, ORTALA);
+  yazi(106, 152, s, KUCUK, v.olcumVar[alt] ? BEYAZ : SOLUK, ORTALA);
 
   for (int i = 0; i < 3; i++) {
     const int k = kutular[i + 1];
@@ -226,12 +230,12 @@ static void gostergeCiz(const Veri &v) {
     degerYaz(s, sizeof s, v, k);
     const bool uyari = v.olcumVar[k] && (d < o.alt || d > o.ust);
     const bool soguk = v.olcumVar[k] && (k == olcum::SU || k == olcum::YAG) && d < 60;
-    bilgiKarti(28 + i * 59, o.ad, s, o.birim, uyari ? KIRMIZI : soguk ? MAVI : BEYAZ);
+    bilgiKarti(KUTU_Y + i * KUTU_H, o.ad, s, o.birim, uyari ? KIRMIZI : soguk ? MAVI : BEYAZ);
   }
 }
 
 // Buyuk kadranda ya da kutuda ne gorunecegini secme ekrani: 3 sutun, 6 satir
-static const int SEC_Y = 50, SEC_H = 25, SEC_W = 103;
+static const int SEC_Y = 50, SEC_H = 29, SEC_W = 103;
 static void secimCiz(const Veri &v) {
   char s[48] = "Büyük göstergede ne görünsün?";
   if (kutuNo) snprintf(s, sizeof s, "%d. kutuda ne görünsün?", kutuNo);
@@ -242,8 +246,8 @@ static void secimCiz(const Veri &v) {
     const bool yok = v.baglanti == HAZIR && !v.destek[i], sec = kutular[kutuNo] == i;
     panel(x, y, SEC_W - 4, SEC_H - 2, 5);
     if (sec) kutu(x + 1, y + 1, SEC_W - 6, SEC_H - 4, 4, VURGU);
-    yazi(x + 8, y + 3, o.ad, KUCUK, yok && !sec ? GUMUS : BEYAZ);
-    yazi(x + SEC_W - 11, y + 3, yok ? "yok" : o.birim, KUCUK, sec ? BEYAZ : yok ? GUMUS : SOLUK, SAG);
+    yazi(x + 8, y + 5, o.ad, KUCUK, yok && !sec ? GUMUS : BEYAZ);
+    yazi(x + SEC_W - 11, y + 5, yok ? "yok" : o.birim, KUCUK, sec ? BEYAZ : yok ? GUMUS : SOLUK, SAG);
   }
 }
 
@@ -268,14 +272,14 @@ static void hizlanmaCiz(const Veri &v, uint32_t t) {
     sure = k.sure100;
   }
   char s[16];
-  yazi(113, 68, durum, KUCUK, c, ORTALA);
+  yazi(106, 74, durum, KUCUK, c, ORTALA);
   snprintf(s, sizeof s, "%.2f", (double)fminf(sure, 99.99f));
-  yazi(111, 87, s, BUYUK, BEYAZ, ORTALA);
-  yazi(113, 111, "sn", KUCUK, SOLUK, ORTALA);
-  kutu(75, 129, 76, 1, 0, SOLUK);
+  yazi(104, 97, s, BUYUK, BEYAZ, ORTALA);
+  yazi(106, 128, "sn", KUCUK, SOLUK, ORTALA);
+  kutu(62, 148, 88, 1, 0, SOLUK);
   if (hizVar) snprintf(s, sizeof s, "%.0f km/h", (double)hiz);
   else strcpy(s, "-- km/h");
-  yazi(113, 132, s, KUCUK, BEYAZ, ORTALA);
+  yazi(106, 152, s, KUCUK, BEYAZ, ORTALA);
 
   static const char *const AD[] = {"0-50", "0-100", "Rekor"};
   const float d[] = {k.sure50, k.sure100, v.rekor};
@@ -283,9 +287,9 @@ static void hizlanmaCiz(const Veri &v, uint32_t t) {
     if (d[i] > 0) snprintf(s, sizeof s, "%.2f", (double)d[i]);
     else strcpy(s, "--");
     if (i == 2 && rekorOnay) s[0] = 0;
-    bilgiKarti(28 + i * 59, AD[i], s, "sn", i == 2 ? YESIL : BEYAZ);
+    bilgiKarti(KUTU_Y + i * KUTU_H, AD[i], s, "sn", i == 2 ? YESIL : BEYAZ);
   }
-  if (rekorOnay) yazi(270, 176, "Silinsin mi?", KUCUK, KIRMIZI, ORTALA);
+  if (rekorOnay) yazi(KUTU_X + 52, 196, "Silinsin mi?", KUCUK, KIRMIZI, ORTALA);
 }
 
 static bool arizaMesgul(const Veri &v) { return v.ariza == OKUNUYOR || v.ariza == SILINIYOR; }
@@ -299,11 +303,11 @@ static void donen(float cx, float cy, uint32_t t) {  // bekleme animasyonu
 
 static void arizaCiz(const Veri &v, uint32_t t) {
   if (silOnay) {
-    panel(16, 40, 288, 124, 8);
-    yazi(160, 56, "Arıza kodları silinsin mi?", KUCUK, BEYAZ, ORTALA);
-    yazi(160, 88, "Kontak açık, motor kapalı olsun.", KUCUK, SOLUK, ORTALA);
-    yazi(160, 110, "Arıza giderilmediyse kod geri gelir.", KUCUK, SOLUK, ORTALA);
-    yazi(160, 132, "Silmeden önce kodları not al.", KUCUK, SOLUK, ORTALA);
+    panel(16, 44, 288, 136, 8);
+    yazi(160, 68, "Arıza kodları silinsin mi?", KUCUK, BEYAZ, ORTALA);
+    yazi(160, 100, "Kontak açık, motor kapalı olsun.", KUCUK, SOLUK, ORTALA);
+    yazi(160, 122, "Arıza giderilmediyse kod geri gelir.", KUCUK, SOLUK, ORTALA);
+    yazi(160, 144, "Silmeden önce kodları not al.", KUCUK, SOLUK, ORTALA);
     dugme(16, 140, "Vazgeç", KART2);
     dugme(164, 140, "Sil", KIRMIZI);
     return;
@@ -348,14 +352,14 @@ static void bluetoothCiz(const Veri &v, uint32_t t) {
   if ((tarama && !v.cihazSayi) || v.baglanti == BAGLANIYOR) {
     for (int i = 0; i < 3; i++) {  // disari yayilan dalgalar
       const float f = fmodf(t / 2100.0f + i / 3.0f, 1.0f);
-      halka(160, 86, 18 + f * 38, 2, VURGU, (1 - f) * 0.9f);
+      halka(160, 98, 18 + f * 38, 2, VURGU, (1 - f) * 0.9f);
     }
-    halka(160, 86, 8.5f, 18, VURGU, 1);
-    bluetooth(160, 86, 10, BEYAZ);
+    halka(160, 98, 8.5f, 18, VURGU, 1);
+    bluetooth(160, 98, 10, BEYAZ);
     char s[64];
     if (tarama) strcpy(s, "Cihazlar aranıyor");
     else snprintf(s, sizeof s, "%s aranıyor", v.adaptor);
-    yazi(160, 148, s, KUCUK, BEYAZ, ORTALA);
+    yazi(160, 164, s, KUCUK, BEYAZ, ORTALA);
   } else if (v.cihazSayi && (tarama || v.baglanti == SECIM_BEKLIYOR)) {
     char s[48];
     if (v.cihazSayi > LISTE_N) snprintf(s, sizeof s, "%d/%d", listeBas / LISTE_N + 1, (v.cihazSayi - 1) / LISTE_N + 1);
@@ -377,10 +381,10 @@ static void bluetoothCiz(const Veri &v, uint32_t t) {
     yazi(160, 94, "Cihaz bulunamadı", KUCUK, BEYAZ, ORTALA);
     yazi(160, 118, "Telefonun adaptöre bağlı olmasın", KUCUK, SOLUK, ORTALA);
   } else {
-    halka(160, 80, 12.5f, 25, v.baglanti == HAZIR ? YESIL : TURUNCU, 1);
-    bluetooth(160, 80, 13, BEYAZ);
-    yazi(160, 120, v.adaptor, KUCUK, BEYAZ, ORTALA);
-    yazi(160, 142, v.baglanti == HAZIR ? "Araca bağlı" : "Adaptör bağlı, kontak bekleniyor", KUCUK, SOLUK, ORTALA);
+    halka(160, 92, 12.5f, 25, v.baglanti == HAZIR ? YESIL : TURUNCU, 1);
+    bluetooth(160, 92, 13, BEYAZ);
+    yazi(160, 134, v.adaptor, KUCUK, BEYAZ, ORTALA);
+    yazi(160, 156, v.baglanti == HAZIR ? "Araca bağlı" : "Adaptör bağlı, kontak bekleniyor", KUCUK, SOLUK, ORTALA);
   }
   if (v.cihazSayi > LISTE_N && v.baglanti == SECIM_BEKLIYOR) {
     dugme(6, 152, "Yeniden ara", VURGU);
@@ -390,7 +394,7 @@ static void bluetoothCiz(const Veri &v, uint32_t t) {
   }
 }
 
-static const int AYAR_Y = 28, AYAR_H = 47, CUBUK_X = 56, CUBUK_W = 208;
+static const int AYAR_Y = 28, AYAR_H = 55, CUBUK_X = 56, CUBUK_W = 208;
 
 static void ayarCiz() {
   for (int i = 0; i < 3; i++) {
@@ -401,16 +405,16 @@ static void ayarCiz() {
     if (i == 1) snprintf(s, sizeof s, "%d.%d", d / 100, d / 10 % 10);
     else snprintf(s, sizeof s, "%%%d", d);
     panel(6, y, 308, AYAR_H - 4);
-    yazi(CUBUK_X, y + 4, a.ad, KUCUK, SOLUK);
-    yazi(CUBUK_X + CUBUK_W, y + 4, s, KUCUK, BEYAZ, SAG);
-    kutu(CUBUK_X, y + 28, CUBUK_W, 6, 3, KART2);
-    kutu(CUBUK_X, y + 28, uc, 6, 3, VURGU);
-    halka(CUBUK_X + uc, y + 31, 3.5f, 7, BEYAZ, 1);
-    kutu(11, y + 6, 32, 31, 8, KART2);
-    kutu(277, y + 6, 32, 31, 8, KART2);
-    kutu(21, y + 20, 12, 3, 0, BEYAZ);
-    kutu(287, y + 20, 12, 3, 0, BEYAZ);
-    kutu(291, y + 16, 3, 11, 0, BEYAZ);
+    yazi(CUBUK_X, y + 7, a.ad, KUCUK, SOLUK);
+    yazi(CUBUK_X + CUBUK_W, y + 7, s, KUCUK, BEYAZ, SAG);
+    kutu(CUBUK_X, y + 33, CUBUK_W, 6, 3, KART2);
+    kutu(CUBUK_X, y + 33, uc, 6, 3, VURGU);
+    halka(CUBUK_X + uc, y + 36, 3.5f, 7, BEYAZ, 1);
+    kutu(11, y + 10, 32, 31, 8, KART2);
+    kutu(277, y + 10, 32, 31, 8, KART2);
+    kutu(21, y + 24, 12, 3, 0, BEYAZ);
+    kutu(287, y + 24, 12, 3, 0, BEYAZ);
+    kutu(291, y + 20, 3, 11, 0, BEYAZ);
   }
   dugme(6, 100, "Ekranı çevir", ayarlar.cevir ? VURGU : KART2);
   dugme(110, 100, "Renk tersle", ayarlar.ters ? VURGU : KART2);
@@ -452,25 +456,36 @@ static inline uint16_t renkAyarla(uint16_t p) {
   return (uint16_t)(tablo5[p >> 11] << 11 | tablo6[(p >> 5) & 63] << 5 | tablo5[p & 31]);
 }
 
-// Alt sekmelerin sol kenarlari (sonuncusu bitis)
-static const int SEKME[SAYFA_SAYI + 1] = {4, 80, 138, 202, 248, 320};
-
 typedef void (*SatirBas)(int x, int y, int w, const uint16_t *renkler);
 
+// Kaydirma: 0'dan kucukse sagdaki (sonraki), buyukse soldaki (onceki) sayfa gorunur
+static float kayma = 0;
+static int komsu(int yon) { return (sayfa + yon + SAYFA_SAYI) % SAYFA_SAYI; }
+
+static void sayfaCiz(int no, const Veri &v, uint32_t t) {
+  karbon();
+  if (no == GOSTERGE && kutuNo >= 0) secimCiz(v);
+  else if (no == GOSTERGE) gostergeCiz(v);
+  else if (no == HIZLANMA) hizlanmaCiz(v, t);
+  else if (no == ARIZA) arizaCiz(v, t);
+  else if (no == BLUETOOTH) bluetoothCiz(v, t);
+  else ayarCiz();
+}
+
 static void ciz(const Veri &v, uint32_t t, SatirBas bas) {
-  static const char *const AD[] = {"Gösterge", "0-100", "Arıza", "BT", "Ayarlar"};
   static const char *const DURUM[] = {"Bağlanıyor", "Aranıyor", "Cihaz seç", "Kontak yok", "Bağlı"};
   const int top = v.kayitli.adet + v.bekleyen.adet;
   if (listeBas >= (sayfa == ARIZA ? top : v.cihazSayi)) listeBas = 0;
   const Renk dr = v.baglanti == HAZIR ? YESIL : v.baglanti == KONTAK_YOK ? TURUNCU : SOLUK;
   const float nabiz = v.baglanti == HAZIR ? 1 : 0.6f + 0.4f * sinf(t / 200.0f);
+  const int kay = (int)lroundf(kayma);
+  static uint16_t sag[EN];
   char s[8];
   snprintf(s, sizeof s, "%d", top);
   for (S.y = 0; S.y < BOY; S.y++) {
-    karbon();
     if (S.y < UST) {
       kutu(0, 0, EN, UST - 1, 0, karis({0.10f, 0.10f, 0.11f}, {0.02f, 0.02f, 0.025f}, S.y / (float)UST));
-      kutu(0, UST - 1, EN, 1, 0, VURGU);
+      if (S.y == UST - 1) for (int i = 0; i < EN; i++) S.px[i] = r565(VURGU);
       for (int i = 0; i < 3; i++) egik(6 + i * 6, 5, 3, 13, 4, i == 2 ? VURGU : GUMUS);
       yazi(30, 5, "KOÇCAN", MARKA, BEYAZ);
       for (int i = 0; i < 10; i++) {  // devir isiklari: 1000-6400 d/d
@@ -480,25 +495,26 @@ static void ciz(const Veri &v, uint32_t t, SatirBas bas) {
       }
       yazi(294, 4, DURUM[v.baglanti], KUCUK, SOLUK, SAG);
       bluetooth(306, 12, 8, karis(ZEMIN, dr, nabiz));
-    } else if (S.y < ALT) {
-      if (sayfa == GOSTERGE && kutuNo >= 0) secimCiz(v);
-      else if (sayfa == GOSTERGE) gostergeCiz(v);
-      else if (sayfa == HIZLANMA) hizlanmaCiz(v, t);
-      else if (sayfa == ARIZA) arizaCiz(v, t);
-      else if (sayfa == BLUETOOTH) bluetoothCiz(v, t);
-      else ayarCiz();
-    } else {
-      for (int i = 0; i < SAYFA_SAYI; i++) {
-        const int x = SEKME[i], w = SEKME[i + 1] - x - 8;
-        const bool sec = i == sayfa;
-        const float k = kis((S.y - ALT) / 34.0f);
-        egik(x, ALT + 2, w, 32, 6, sec ? karis(VURGU, {0.35f, 0, 0.03f}, k) : karis(KART2, KART, k));
-        egik(x, ALT + 2, w, 1, 0, sec ? BEYAZ : GUMUS);
-        yazi(x + w / 2 + 3, ALT + 9, AD[i], KUCUK, i == sayfa ? BEYAZ : SOLUK, ORTALA);
+      if (top && v.baglanti == HAZIR) {  // ariza kodu sayisi
+        halka(236, 11.5f, 4.5f, 9, VURGU, 1);
+        yazi(236, 4, s, KUCUK, BEYAZ, ORTALA);
       }
-      if (top) {  // Ariza sekmesinde kod sayisi
-        halka(195, ALT + 12, 4.5f, 9, BEYAZ, 1);
-        yazi(195, ALT + 4, s, KUCUK, VURGU, ORTALA);
+    } else if (S.y < ALT) {
+      if (kay) {  // iki sayfa yan yana
+        sayfaCiz(kay < 0 ? sayfa : komsu(-1), v, t);
+        memcpy(sag, S.px, sizeof sag);
+        sayfaCiz(kay < 0 ? komsu(1) : sayfa, v, t);
+        const int sol = kay < 0 ? EN + kay : kay;  // soldaki sayfadan gorunen genislik
+        memmove(S.px + sol, S.px, (EN - sol) * sizeof(uint16_t));
+        memcpy(S.px, sag + EN - sol, sol * sizeof(uint16_t));
+      } else {
+        sayfaCiz(sayfa, v, t);
+      }
+    } else {
+      karbon();
+      for (int i = 0; i < SAYFA_SAYI; i++) {  // sayfa noktalari
+        const bool sec = i == sayfa;
+        kutu(160 + (i - SAYFA_SAYI / 2) * 18 - (sec ? 7 : 3), 231, sec ? 14 : 6, 6, 3, sec ? VURGU : GUMUS);
       }
     }
     bas(0, S.y, EN, S.px);
@@ -507,17 +523,12 @@ static void ciz(const Veri &v, uint32_t t, SatirBas bas) {
 
 static Istek dokun(int x, int y, const Veri &v) {
   const Istek yok = {YOK, 0};
-  if (y >= ALT) {
-    int s = SAYFA_SAYI - 1;
-    while (s > 0 && x < SEKME[s]) s--;
-    sayfaDegis(s);
-    return yok;
-  }
+  if (y < UST || y >= ALT) return yok;
   const bool dug = y >= DUG_Y - 3 && y < ALT, sol = x < 160;
   const bool liste = y >= LISTE_Y && y < LISTE_Y + LISTE_N * SATIR_H;
   if (sayfa == GOSTERGE) {
     if (kutuNo < 0) {
-      if (y >= 26 && y < 203) kutuNo = x < 222 ? 0 : 1 + (y - 26) / 59;
+      if (y >= KUTU_Y) kutuNo = x < KUTU_X - 3 ? 0 : 1 + (y - KUTU_Y) / KUTU_H;
       return yok;
     }
     const int sutun = (x - 6) / SEC_W, no = (y - SEC_Y) / SEC_H * 3 + (sutun > 2 ? 2 : sutun);
@@ -527,7 +538,7 @@ static Istek dokun(int x, int y, const Veri &v) {
     return {KUTU_DEGISTI, 0};
   }
   if (sayfa == HIZLANMA) {  // rekor kutusuna iki kez dokun: sil
-    const bool rekorda = x >= 222 && y >= 144 && y < 203;
+    const bool rekorda = x >= KUTU_X - 3 && y >= KUTU_Y + 2 * KUTU_H;
     const bool sil = rekorda && rekorOnay;
     rekorOnay = rekorda && !rekorOnay && v.rekor > 0;
     if (sil) return {REKOR_SIL, 0};
@@ -555,6 +566,45 @@ static Istek dokun(int x, int y, const Veri &v) {
   }
   if (sayfa == AYARLAR) return ayarDokun(x, y);
   return yok;
+}
+
+// Her karede cagrilir. Parmak kaydirilirsa sayfa parmagi izler ve birakinca yerine
+// oturur; kaydirmadan kaldirilirsa dokunma sayilir.
+static Istek parmak(bool basili, int x, int y, uint32_t t, const Veri &v) {
+  static bool onceki = false, surukle = false;
+  static int x0, y0, sonX;
+  static uint32_t t0, tOnce = 0;
+  static int hedef = 0;  // birakinca: -1 sonraki, 1 onceki sayfa, 0 geri don
+  const float dt = (float)(t - tOnce);
+  tOnce = t;
+  auto otur = [&]() {
+    if (hedef) sayfaDegis(komsu(-hedef));
+    hedef = 0;
+    kayma = 0;
+  };
+  Istek i = {YOK, 0};
+  if (basili && !onceki) {
+    otur();
+    x0 = sonX = x;
+    y0 = y;
+    t0 = t;
+    surukle = false;
+  } else if (basili) {
+    sonX = x;
+    const int dx = x - x0;
+    if (!surukle && (dx > 14 || dx < -14) && abs(dx) > abs(y - y0)) surukle = true;
+    if (surukle) kayma = dx > 319 ? 319 : (dx < -319 ? -319 : dx);
+  } else if (onceki) {
+    const int dx = sonX - x0;
+    if (!surukle) i = dokun(x0, y0, v);
+    else if (abs(dx) > 90 || (abs(dx) > 30 && t - t0 < 350)) hedef = dx < 0 ? -1 : 1;
+  } else if (kayma != 0) {
+    const float son = hedef * (float)EN;
+    kayma += (son - kayma) * (1 - expf(-dt / 55.0f));
+    if (fabsf(son - kayma) < 2) otur();
+  }
+  onceki = basili;
+  return i;
 }
 
 }  // namespace arayuz

@@ -388,9 +388,10 @@ void loop() {
   v.olcum[hedefNo[0]] = ibre[0];
   v.olcum[olcum::TURBO] = ibre[1];
 
-  int x, dy;
-  if (dokunmatik::basildi(&x, &dy, ayarlar.cevir)) {
-    const Istek i = dokun(x, dy, v);
+  int x = 0, dy = 0;
+  const bool basili = dokunmatik::basili(&x, &dy, ayarlar.cevir);
+  {
+    const Istek i = parmak(basili, x, dy, t, v);
     if (i.tur == AYAR_DEGISTI) {
       ayarUygula();
       ayar.putBytes("ekran", &ayarlar, sizeof ayarlar);
