@@ -17,7 +17,7 @@ struct Tanim {
   float adim;        // kadrandaki sayilarin araligi
 };
 
-enum { DEVIR, SU, AKU, EMME, HIZ, YUK, GAZ, AVANS, YAG, KISA_TRIM, UZUN_TRIM, MAF, DIS, DEPO, RAMPA, AFR, TURBO, SAYI };
+enum { DEVIR, SU, AKU, EMME, HIZ, YUK, GAZ, AVANS, YAG, KISA_TRIM, UZUN_TRIM, MAF, DIS, DEPO, RAMPA, AFR, TURBO, GUC, TUKETIM, SAYI };
 static const float YOK_ALT = -1e9f, YOK_UST = 1e9f;
 
 static const Tanim LISTE[SAYI] = {
@@ -38,6 +38,8 @@ static const Tanim LISTE[SAYI] = {
     {"Rampa", "bar", 0x23, 2, 0.1f, 0, 0, true, YOK_ALT, YOK_UST, 0, 250, 50},
     {"AFR", "", 0xFF, 0, 1, 0, 1, true, YOK_ALT, YOK_UST, 10, 20, 1},
     {"Turbo", "bar", 0xFF, 0, 1, 0, 2, true, YOK_ALT, YOK_UST, -1, 1.5f, 0.5f},
+    {"Güç", "hp", 0xFF, 0, 1, 0, 0, true, YOK_ALT, YOK_UST, 0, 400, 50},  // hava debisinden tahmin
+    {"Yakıt", "L/100", 0xFF, 0, 1, 0, 1, true, YOK_ALT, YOK_UST, 0, 30, 5},
 };
 
 static inline float coz(const Tanim &t, const uint8_t *b) {

@@ -6,6 +6,7 @@
 #include "acilis_animasyon.h"
 #include "arayuz.h"
 #include "dokunmatik.h"
+#include "donanim.h"
 #include "uyari.h"
 
 using namespace arayuz;
@@ -22,6 +23,7 @@ static Veri veri;  // iki cekirdek paylasir, yalnizca kilit altinda erisilir
 static uint32_t olcumZ[olcum::SAYI];
 static uint8_t okunacak[4];  // ekranda secili degerler, ilki buyuk kadran
 static volatile bool kronoModu = false;  // 0-100 sayfasi acik
+static volatile bool gModu = false;      // G metre acik, ivme hizdan hesaplaniyor
 static Istek istek = {YOK, 0};
 static SemaphoreHandle_t kilitSem;
 struct Kilit {
@@ -37,6 +39,8 @@ static void olcumYaz(int no, float deger) {
   Kilit k;
   veri.olcum[no] = deger;
   olcumZ[no] = millis();
+  static surus::HizIvme ivme;
+  if (no == olcum::HIZ) veri.gHiz = ivme.ekle(deger, olcumZ[no]);
 }
 
 // Komutu yollar, '>' gelene kadar okur.
@@ -95,6 +99,7 @@ static bool aracTani() {
   canHat = obd::canMi(y);
   destek[olcum::AFR] = afr != 0;
   destek[olcum::TURBO] = mapVar;
+  destek[olcum::GUC] = destek[olcum::TUKETIM] = destek[olcum::MAF];
   Kilit k;
   veri.afrPid = afr;
   memcpy(veri.destek, destek, sizeof destek);
@@ -174,6 +179,42 @@ static bool baglan() {
 }
 
 // Tek bir degeri okur. Aractan yanit geldiyse true.
+static bool tazeMi(int no, uint32_t sure) { return olcumZ[no] && millis() - olcumZ[no] < sure; }  // kilit altinda
+
+static void yakitHesapla(float maf) {
+  float ls, hiz;
+  {
+    Kilit k;
+    ls = veri.litreSaat = surus::litreSaat(maf, tazeMi(olcum::AFR, 3000) ? veri.olcum[olcum::AFR] : STOKIYO);
+    hiz = tazeMi(olcum::HIZ, 3000) ? veri.olcum[olcum::HIZ] : 0;
+  }
+  olcumYaz(olcum::GUC, maf * 1.3f);
+  if (hiz >= 5) olcumYaz(olcum::TUKETIM, fminf(ls / hiz * 100, 40));
+}
+
+// Son okumadan bu yana gecen sureyi yolculuga ekler
+static void yolEkle() {
+  static uint32_t son = 0;
+  Kilit k;
+  const uint32_t t = millis();
+  const float dt = (t - son < 3000 ? t - son : 0) / 1000.0f;
+  son = t;
+  surus::Yolculuk &y = veri.yol;
+  if (tazeMi(olcum::DEVIR, 10000) && veri.olcum[olcum::DEVIR] > 0) y.sure += dt;
+  if (!tazeMi(olcum::HIZ, 4000)) return;
+  const float km = veri.olcum[olcum::HIZ] * dt / 3600;
+  y.km += km;
+  if (tazeMi(olcum::MAF, 4000)) {
+    y.yakitKm += km;
+    y.litre += veri.litreSaat * dt / 3600;
+  } else {
+    veri.litreSaat = -1;
+  }
+  y.enHiz = fmaxf(y.enHiz, veri.olcum[olcum::HIZ]);
+  if (tazeMi(olcum::TURBO, 4000)) y.enTurbo = fmaxf(y.enTurbo, veri.olcum[olcum::TURBO]);
+  if (tazeMi(olcum::SU, 30000)) y.enSu = fmaxf(y.enSu, veri.olcum[olcum::SU]);
+}
+
 static bool degerOku(int no) {
   const olcum::Tanim &t = olcum::LISTE[no];
   float v;
@@ -193,7 +234,9 @@ static bool degerOku(int no) {
   } else {
     uint8_t b[2];
     if (!pidSor(t.pid) || !obd::baytlar(y, t.pid, b, t.bayt)) return false;
-    olcumYaz(no, olcum::coz(t, b));
+    v = olcum::coz(t, b);
+    olcumYaz(no, v);
+    if (no == olcum::MAF) yakitHesapla(v);
   }
   return true;
 }
@@ -208,12 +251,17 @@ static bool turOku() {
   {
     Kilit k;
     turbo = veri.destek[olcum::TURBO];
-    if (veri.destek[okunacak[0]] && olcum::LISTE[okunacak[0]].hizli) ana = okunacak[0];
-    // Ekranda olmasa da okunur: devir isiklari ve uyarilar icin
-    static const uint8_t HEP[] = {olcum::DEVIR, olcum::SU, olcum::YAG, olcum::AKU, olcum::AFR};
-    for (int i = 0; i < 9; i++) {
+    ana = okunacak[0];
+    if (ana == olcum::GUC || ana == olcum::TUKETIM) ana = olcum::MAF;
+    if (gModu) ana = olcum::HIZ;
+    else if (tazeMi(olcum::DEVIR, 3000) && veri.olcum[olcum::DEVIR] > 3000) ana = olcum::DEVIR;  // vites isigi gecikmesin
+    if (!veri.destek[ana] || !olcum::LISTE[ana].hizli) ana = -1;
+    // Ekranda olmasa da okunur: devir isiklari, yolculuk ve uyarilar icin
+    static const uint8_t HEP[] = {olcum::DEVIR, olcum::HIZ, olcum::MAF, olcum::SU, olcum::YAG, olcum::AKU, olcum::AFR};
+    for (int i = 0; i < 11; i++) {
       const int o = i < 4 ? okunacak[i] : HEP[i - 4];
-      if (i == 8 && (veri.afrPid == 0x44 || !turbo)) continue;  // karisim uyarisi olcum ve turbo ister
+      if (o == olcum::GUC || o == olcum::TUKETIM) continue;  // MAF'tan hesaplanir
+      if (i == 10 && (veri.afrPid == 0x44 || !turbo)) continue;  // karisim uyarisi olcum ve turbo ister
       if (!veri.destek[o] || o == ana || o == olcum::TURBO) continue;
       const uint32_t bekleme = (millis() - deneme[o]) * (olcum::LISTE[o].hizli ? 10 : 1);
       if (sec < 0 || bekleme > enUzun) { sec = o; enUzun = bekleme; }
@@ -283,6 +331,7 @@ static void oku() {
       { Kilit k; veri.krono.birak(); }
       geldi = turOku();
     }
+    yolEkle();
     if (geldi) hata = 0;
     else { hata++; delay(100); }
   }
@@ -302,7 +351,7 @@ static void obdGorevi(void *) {
       for (const char *k : KURULUM) sor(k, y, sizeof y, 1000);
     }
     baglantiYaz(KONTAK_YOK);
-    { Kilit k; veri.krono.birak(); veri.ariza = OKUNMADI; veri.kayitli.adet = veri.bekleyen.adet = 0; }
+    { Kilit k; veri.krono.birak(); veri.litreSaat = -1; veri.ariza = OKUNMADI; veri.kayitli.adet = veri.bekleyen.adet = 0; }
     bool hazir = false;
     while (bt.connected() && !istekVar() && !(hazir = aracTani())) delay(1500);
     if (!hazir) continue;
@@ -342,15 +391,90 @@ static void satirBas(int x, int sy, int w, const uint16_t *renkler) {
 
 static const int ISIK_KANAL = 7;  // arka isik PWM kanali
 
+// Arka isik: gece otomatik kisilir; baglanti yokken 3 dk dokunulmazsa akuyu yormamak icin soner
+static void isikGuncelle(uint32_t t, bool uyanik) {
+  static float isik = -1;
+  static uint32_t uyanikZ = 0, tOnce = 0;
+  if (uyanik) uyanikZ = t;
+  float hedef = ayarlar.deger[0];
+  const float gece = donanim::karanlik();
+  if (arac.otoIsik && arac.deger[2] < hedef) hedef += (arac.deger[2] - hedef) * gece;
+  const bool uyku = t - uyanikZ > 180000;
+  if (uyku) hedef = 3;
+  const float k = uyanik && isik < hedef && isik < 5 ? 1 : 1 - expf(-(float)(t - tOnce) / 400.0f);
+  tOnce = t;
+  isik = isik < 0 ? hedef : isik + (hedef - isik) * k;
+  ledcWrite(ISIK_KANAL, (int)(isik * 255 / 100 + 0.5f));
+}
+
+// G metre: takili sensor yoksa yalnizca gaz/fren, hizdan
+static void gGuncelle(const Veri &v, float dt) {
+  static surus::IvmeEksen eksen;
+  static int hata = 0;
+  float a[3], ileri = 0, sag = 0;
+  bool var = false;
+  gModul = donanim::mpuVar;
+  if (gModul) {
+    if (donanim::mpuOku(a)) {
+      hata = 0;
+      if (!eksen.hazir || (v.olcumVar[olcum::HIZ] && v.olcum[olcum::HIZ] < 1)) eksen.dur(a, 1 - expf(-dt / 1500));
+      var = eksen.coz(a, &ileri, &sag);
+    } else if (++hata > 50) {
+      donanim::mpuVar = false;  // sensor koptu
+    }
+  } else if (v.olcumVar[olcum::HIZ]) {
+    ileri = v.gHiz;
+    var = true;
+  }
+  const float k = 1 - expf(-dt / 150);
+  gIleri += (ileri - gIleri) * k;
+  gSag += (sag - gSag) * k;
+  if (!var || v.baglanti != HAZIR) return;
+  gEn[0] = fmaxf(gEn[0], gIleri);
+  gEn[1] = fmaxf(gEn[1], -gIleri);
+  gEn[2] = fmaxf(gEn[2], fabsf(gSag));
+}
+
+// Vites isigi, hiz uyarisi ve sesler
+static void seritGuncelle(const Veri &v, uint32_t t) {
+  static char yaziS[24];
+  static bool vites = false, hizli = false;
+  static uint32_t alarmZ = 0;
+  const bool soguk = v.olcumVar[olcum::SU] && v.olcum[olcum::SU] < 60;
+  float sinir = arac.deger[0] * 100;
+  if (soguk && sinir > 3500) sinir = 3500;  // motor isinana kadar erken uyar
+  const bool vOnce = vites, hOnce = hizli;
+  vites = v.olcumVar[olcum::DEVIR] && v.olcum[olcum::DEVIR] >= sinir - (vites ? 150 : 0);
+  hizli = arac.deger[1] && v.olcumVar[olcum::HIZ] && v.olcum[olcum::HIZ] > arac.deger[1] - (hizli ? 3 : 0);
+  serit = nullptr;
+  seritVites = vites;
+  if (vites) serit = soguk ? "MOTOR SOĞUK" : "VİTES";
+  else if (hizli) {
+    snprintf(yaziS, sizeof yaziS, "HIZ %.0f km/h", (double)v.olcum[olcum::HIZ]);
+    serit = yaziS;
+  }
+  if (!arac.ses) return;
+  if (uyari::gosterilen() >= 0) {
+    if (!alarmZ || t - alarmZ > 2000) { donanim::bip(2700, 120, 3); alarmZ = t; }
+    return;
+  }
+  alarmZ = 0;
+  if (vites && !vOnce) donanim::bip(2200, 90, 1);
+  else if (hizli && !hOnce) donanim::bip(1500, 150, 2);
+}
+
 static void ayarUygula() {
   tabloKur();
   tft.setRotation(ayarlar.cevir ? 3 : 1);  // yatay
   tft.invertDisplay(ayarlar.ters);
-  ledcWrite(ISIK_KANAL, ayarlar.deger[0] * 255 / 100);
   memset(ozet, 0, sizeof ozet);  // tum ekrani yeniden ciz
 }
 
 static void ayarYukle() {
+  AracAyar c;
+  bool tamam = ayar.getBytes("arac", &c, sizeof c) == sizeof c;
+  for (int i = 0; i < 3; i++) tamam = tamam && c.deger[i] >= ARAC_AYAR[i].az && c.deger[i] <= ARAC_AYAR[i].cok;
+  if (tamam) arac = c;
   Ayarlar a;
   if (ayar.getBytes("ekran", &a, sizeof a) != sizeof a) return;
   for (int i = 0; i < 3; i++)
@@ -372,11 +496,15 @@ void setup() {
   if (gecerli) memcpy(kutular, okunacak, sizeof kutular);
   else memcpy(okunacak, kutular, sizeof kutular);
   ayarUygula();
+  donanim::basla();
+  isikGuncelle(millis(), true);
   tft.fillScreen(TFT_BLACK);
   kilitSem = xSemaphoreCreateMutex();
   const String ad = ayar.getString("ad", VARSAYILAN_ADAPTOR);
   strncpy(veri.adaptor, ad.length() ? ad.c_str() : "Adsız cihaz", sizeof veri.adaptor - 1);
   veri.rekor = ayar.getFloat("rekor", 0);
+  if (ayar.getBytes("yol", &veri.yol, sizeof veri.yol) != sizeof veri.yol || !(veri.yol.km >= 0)) veri.yol = {};
+  veri.litreSaat = -1;
   xTaskCreatePinnedToCore(obdGorevi, "obd", 8192, nullptr, 1, nullptr, 0);
 
   // Bluetooth baglantisi arka planda kurulurken acilis oynar; ekrana dokununca atlanir.
@@ -401,7 +529,7 @@ void loop() {
   uyari::guncelle(v, z, t);
   // Ibreleri yumusat (buyuk kadran ve turbo cubugu), kare hizindan bagimsiz
   static uint32_t tOnce = 0;
-  const float yum = 1 - expf(-(float)(t - tOnce) / 90.0f);
+  const float dt = t - tOnce, yum = 1 - expf(-dt / 90.0f);
   tOnce = t;
   static int ibreNo[2] = {-1, -1};
   static float ibre[2];
@@ -415,17 +543,39 @@ void loop() {
   v.olcum[hedefNo[0]] = ibre[0];
   v.olcum[olcum::TURBO] = ibre[1];
 
+  donanim::gpsOku(&gps);
+  gGuncelle(v, dt);
+  seritGuncelle(v, t);
+  donanim::sesGuncelle();
+  // Yolculugu dakikada bir, durunca daha erken kaydet (bellek yazma omru icin seyrek)
+  static float kayitSure = v.yol.sure;
+  static uint32_t kayitZ = 0;
+  const bool durdu = v.olcumVar[olcum::HIZ] && v.olcum[olcum::HIZ] < 1;
+  if (v.yol.sure != kayitSure && t - kayitZ > (durdu ? 15000u : 60000u)) {
+    ayar.putBytes("yol", &v.yol, sizeof v.yol);
+    kayitSure = v.yol.sure;
+    kayitZ = t;
+  }
+
   int x = 0, dy = 0;
-  const bool basili = uyari::dokunus(dokunmatik::basili(&x, &dy, ayarlar.cevir));
+  const bool ham = dokunmatik::basili(&x, &dy, ayarlar.cevir);
+  isikGuncelle(t, ham || v.baglanti == HAZIR || v.baglanti == TARANIYOR);
+  const bool basili = uyari::dokunus(ham);
   {
     const Istek i = parmak(basili, x, dy, t, v);
     if (i.tur == AYAR_DEGISTI) {
       ayarUygula();
       ayar.putBytes("ekran", &ayarlar, sizeof ayarlar);
+      ayar.putBytes("arac", &arac, sizeof arac);
+      if (sayfa == ARAC && arac.ses) donanim::bip(2200, 60, 1);
     } else if (i.tur == KUTU_DEGISTI) {
       ayar.putBytes("kutu4", kutular, sizeof kutular);
       Kilit k;
       memcpy(okunacak, kutular, sizeof kutular);
+    } else if (i.tur == YOL_SIFIRLA) {
+      { Kilit k; veri.yol = {}; }
+      const surus::Yolculuk bos = {};
+      ayar.putBytes("yol", &bos, sizeof bos);
     } else if (i.tur == REKOR_SIL) {
       ayar.putFloat("rekor", 0);
       Kilit k;
@@ -436,6 +586,7 @@ void loop() {
     }
   }
   kronoModu = sayfa == HIZLANMA;
+  gModu = sayfa == GMETRE;
 
   uyariVar = uyari::susturulmusVar();
   const int u = uyari::gosterilen();
@@ -444,7 +595,8 @@ void loop() {
   static uint32_t kareSayi = 0, sayacZ = 0;
   kareSayi++;
   if (t - sayacZ >= 5000) {
-    Serial.printf("kare/sn: %.1f\n", kareSayi * 1000.0f / (t - sayacZ));
+    Serial.printf("kare/sn: %.1f  isik ham: %.0f  bos bellek: %u\n", kareSayi * 1000.0f / (t - sayacZ),
+                  donanim::isikHam, (unsigned)ESP.getFreeHeap());
     kareSayi = 0;
     sayacZ = t;
   }
