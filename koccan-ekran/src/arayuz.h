@@ -22,8 +22,6 @@ struct Veri {
   Baglanti baglanti;
   char adaptor[32];
   uint8_t afrPid;  // 0x24/0x34 olculen, 0x44 hedef, 0 yok
-  bool afrVar, barVar;
-  float afr, bar;
   bool olcumVar[olcum::SAYI], destek[olcum::SAYI];
   float olcum[olcum::SAYI];
   ArizaDurum ariza;
@@ -44,7 +42,7 @@ enum Sayfa { GOSTERGE, ARIZA, BLUETOOTH, AYARLAR, SAYFA_SAYI };
 static int sayfa = GOSTERGE, listeBas = 0;
 static bool silOnay = false;
 static int kutuNo = -1;  // secimi acik olan gosterge kutusu
-static uint8_t kutular[3] = {olcum::DEVIR, olcum::SU, olcum::AKU};
+static uint8_t kutular[4] = {olcum::AFR, olcum::DEVIR, olcum::SU, olcum::AKU};  // ilki buyuk kadran
 
 static const Renk ZEMIN = {0.05f, 0.05f, 0.055f}, KART = {0.055f, 0.055f, 0.065f}, KART2 = {0.17f, 0.17f, 0.19f};
 static const Renk BEYAZ = {1, 1, 1}, SOLUK = {0.62f, 0.63f, 0.66f}, GUMUS = {0.42f, 0.43f, 0.46f};
@@ -117,17 +115,33 @@ static void halkaKur() {
   halkaSatir[HALKA_N] = n;
 }
 
-static void halkaCiz(float oran) {
+// Kadran rengi: AFR'de karisim bolgeleri, sicaklikta soguk mavi, digerlerinde gumusten kirmiziya
+static Renk kadranRengi(int no, float o) {
+  const olcum::Tanim &t = olcum::LISTE[no];
+  const float d = t.az + o * (t.cok - t.az);
+  if (no == olcum::AFR) return afrRengi(d);
+  if (d < t.alt || d > t.ust) return KIRMIZI;
+  if ((no == olcum::SU || no == olcum::YAG) && d < 60) return MAVI;
+  return karis({0.80f, 0.81f, 0.84f}, VURGU, o * o);
+}
+
+// oran: ibrenin yeri (0-1, veri yoksa -1), sifir: dolgunun basladigi yer
+static void halkaCiz(int no, float oran, float sifir) {
   static bool hazir = false;
+  static int renkNo = -1;
   static Renk acik[40], sonuk[40];
   if (!hazir) {
     halkaKur();
-    for (int i = 0; i < 40; i++) {
-      acik[i] = afrRengi(10 + (i + 0.5f) * 0.25f);
-      sonuk[i] = karis(KART2, acik[i], 0.12f);
-    }
     hazir = true;
   }
+  if (renkNo != no) {
+    renkNo = no;
+    for (int i = 0; i < 40; i++) {
+      acik[i] = kadranRengi(no, (i + 0.5f) / 40);
+      sonuk[i] = karis(KART2, acik[i], 0.12f);
+    }
+  }
+  const float dolBas = fminf(sifir, oran), dolSon = fmaxf(sifir, oran);
   const int j = S.y - HALKA_Y0;
   if (j < 0 || j >= HALKA_N) return;
   for (int k = halkaSatir[j]; k < halkaSatir[j + 1]; k++) {
@@ -142,68 +156,89 @@ static void halkaCiz(float oran) {
         nokta(x, BEYAZ, kis(r - R0 + 0.5f));  // ibre
       } else {
         const int d = o >= 1 ? 39 : (int)(o * 40);
-        nokta(x, o > oran ? sonuk[d] : acik[d], p.dilim / 255.0f);
+        nokta(x, oran >= 0 && o >= dolBas && o <= dolSon ? acik[d] : sonuk[d], p.dilim / 255.0f);
       }
     }
   }
 }
 
+static void degerYaz(char *s, size_t boy, const Veri &v, int no) {
+  float d = v.olcum[no];
+  const int n = olcum::LISTE[no].ondalik;
+  if (!v.olcumVar[no]) { strcpy(s, "--"); return; }
+  if (fabsf(d) < (n == 2 ? 0.005f : n ? 0.05f : 0.5f)) d = 0;  // "-0.0" yazmasin
+  snprintf(s, boy, no == olcum::TURBO && d > 0 ? "+%.*f" : "%.*f", n, (double)d);
+}
+
 static void gostergeCiz(const Veri &v) {
   panel(6, 28, 214, 172, 8);
-  const float oran = v.afrVar ? kis((v.afr - 10) / 10) : -1;
-  halkaCiz(oran);
-  char s[16] = "--.-";
-  if (v.afrVar) snprintf(s, sizeof s, "%.1f", (double)fminf(v.afr, 99.9f));
-  const char *durum = !v.afrVar ? "" : v.afr < 12.5f ? "ZENGİN" : v.afr <= 15.5f ? "NORMAL" : "FAKİR";
-  yazi(113, 68, "AFR", KUCUK, SOLUK, ORTALA);
-  yazi(111, 90, s, BUYUK, BEYAZ, ORTALA);
-  yazi(37, 157, "10", KUCUK, SOLUK, ORTALA);
-  yazi(189, 157, "20", KUCUK, SOLUK, ORTALA);
-  yazi(113, 134, durum, KUCUK, afrRengi(v.afr), ORTALA);
-  const char *kaynak = v.baglanti != HAZIR ? "" : !v.afrPid ? "Araç vermiyor" : v.afrPid == 0x44 ? "Hedef" : "Ölçülen";
+  const int no = kutular[0];
+  const olcum::Tanim &o = olcum::LISTE[no];
+  const bool var = v.olcumVar[no];
+  const float d = v.olcum[no], aralik = o.cok - o.az;
+  halkaCiz(no, var ? kis((d - o.az) / aralik) : -1, o.az < 0 ? -o.az / aralik : 0);
+  char s[16];
+  degerYaz(s, sizeof s, v, no);
+  const char *durum = o.birim, *kaynak = "";
+  Renk dr = SOLUK;
+  if (no == olcum::AFR) {
+    durum = !var ? "" : d < 12.5f ? "ZENGİN" : d <= 15.5f ? "NORMAL" : "FAKİR";
+    dr = afrRengi(d);
+    if (v.baglanti == HAZIR) kaynak = !v.afrPid ? "Araç vermiyor" : v.afrPid == 0x44 ? "Hedef" : "Ölçülen";
+  } else if (v.baglanti == HAZIR && !v.destek[no]) {
+    kaynak = "Araç vermiyor";
+  }
+  yazi(113, 68, o.ad, KUCUK, SOLUK, ORTALA);
+  yazi(111, 90, s, BUYUK, var && (d < o.alt || d > o.ust) ? KIRMIZI : BEYAZ, ORTALA);
+  yazi(113, 134, durum, KUCUK, dr, ORTALA);
   yazi(113, 152, kaynak, KUCUK, SOLUK, ORTALA);
+  char u[8];
+  const int n = aralik < 5 ? 1 : 0;
+  snprintf(u, sizeof u, "%.*f", n, (double)o.az);
+  yazi(37, 157, u, KUCUK, SOLUK, ORTALA);
+  snprintf(u, sizeof u, "%.*f", n, (double)o.cok);
+  yazi(189, 157, u, KUCUK, SOLUK, ORTALA);
 
   // Turbo: sifir cizgisinden saga basinc, sola vakum (-1..+1.5 bar)
   const int X0 = 62, X1 = 142, sifir = X0 + (X1 - X0) * 2 / 5;
-  const int uc = X0 + (int)((X1 - X0) * kis((v.bar + 1) / 2.5f));
+  const bool barVar = v.olcumVar[olcum::TURBO];
+  const float bar = v.olcum[olcum::TURBO];
+  const int uc = X0 + (int)((X1 - X0) * kis((bar + 1) / 2.5f));
   yazi(14, 177, "Turbo", KUCUK, SOLUK);
   kutu(X0, 178, X1 - X0, 14, 0, KART2);
-  if (v.barVar && v.bar > 0) kutu(sifir, 178, uc - sifir, 14, 0, v.bar > 1.2f ? TURUNCU : VURGU);
-  if (v.barVar && v.bar < 0) kutu(uc, 178, sifir - uc, 14, 0, MAVI);
+  if (barVar && bar > 0) kutu(sifir, 178, uc - sifir, 14, 0, bar > 1.2f ? TURUNCU : VURGU);
+  if (barVar && bar < 0) kutu(uc, 178, sifir - uc, 14, 0, MAVI);
   if (S.y >= 178 && S.y < 192)  // dilimlere bol
     for (int x = X0 + 7; x < X1; x += 8) S.px[x] = r565(KART);
   kutu(sifir - 1, 175, 2, 20, 0, BEYAZ);
-  strcpy(s, "-.--");
-  const float bar = fabsf(v.bar) < 0.005f ? 0 : v.bar;
-  if (v.barVar) snprintf(s, sizeof s, bar > 0 ? "+%.2f" : "%.2f", (double)bar);
+  degerYaz(s, sizeof s, v, olcum::TURBO);
   yazi(181, 176, s, ORTA, BEYAZ, ORTALA);
 
   for (int i = 0; i < 3; i++) {
-    const int k = kutular[i];
+    const int k = kutular[i + 1];
     const olcum::Tanim &o = olcum::LISTE[k];
     const float d = v.olcum[k];
-    if (v.olcumVar[k]) snprintf(s, sizeof s, "%.*f", o.ondalik, (double)d);
-    else strcpy(s, "--");
+    degerYaz(s, sizeof s, v, k);
     const bool uyari = v.olcumVar[k] && (d < o.alt || d > o.ust);
     const bool soguk = v.olcumVar[k] && (k == olcum::SU || k == olcum::YAG) && d < 60;
     bilgiKarti(28 + i * 59, o.ad, s, o.birim, uyari ? KIRMIZI : soguk ? MAVI : BEYAZ);
   }
 }
 
-// Kutuda ne gorunecegini secme ekrani: 3 sutun, 5 satir
-static const int SEC_Y = 50, SEC_H = 30, SEC_W = 103;
+// Buyuk kadranda ya da kutuda ne gorunecegini secme ekrani: 3 sutun, 6 satir
+static const int SEC_Y = 50, SEC_H = 25, SEC_W = 103;
 static void secimCiz(const Veri &v) {
-  char s[40];
-  snprintf(s, sizeof s, "%d. kutuda ne görünsün?", kutuNo + 1);
+  char s[48] = "Büyük göstergede ne görünsün?";
+  if (kutuNo) snprintf(s, sizeof s, "%d. kutuda ne görünsün?", kutuNo);
   yazi(10, 30, s, KUCUK, BEYAZ);
   for (int i = 0; i < olcum::SAYI; i++) {
     const int x = 6 + i % 3 * SEC_W, y = SEC_Y + i / 3 * SEC_H;
     const olcum::Tanim &o = olcum::LISTE[i];
     const bool yok = v.baglanti == HAZIR && !v.destek[i], sec = kutular[kutuNo] == i;
-    panel(x, y, SEC_W - 4, SEC_H - 4, 5);
-    if (sec) kutu(x + 1, y + 1, SEC_W - 6, SEC_H - 6, 4, VURGU);
-    yazi(x + 8, y + 5, o.ad, KUCUK, yok && !sec ? GUMUS : BEYAZ);
-    yazi(x + SEC_W - 11, y + 5, yok ? "yok" : o.birim, KUCUK, sec ? BEYAZ : yok ? GUMUS : SOLUK, SAG);
+    panel(x, y, SEC_W - 4, SEC_H - 2, 5);
+    if (sec) kutu(x + 1, y + 1, SEC_W - 6, SEC_H - 4, 4, VURGU);
+    yazi(x + 8, y + 3, o.ad, KUCUK, yok && !sec ? GUMUS : BEYAZ);
+    yazi(x + SEC_W - 11, y + 3, yok ? "yok" : o.birim, KUCUK, sec ? BEYAZ : yok ? GUMUS : SOLUK, SAG);
   }
 }
 
@@ -427,12 +462,12 @@ static Istek dokun(int x, int y, const Veri &v) {
   const bool liste = y >= LISTE_Y && y < LISTE_Y + LISTE_N * SATIR_H;
   if (sayfa == GOSTERGE) {
     if (kutuNo < 0) {
-      if (x >= 222 && y >= 26 && y < 203) kutuNo = (y - 26) / 59;
+      if (y >= 26 && y < 203) kutuNo = x < 222 ? 0 : 1 + (y - 26) / 59;
       return yok;
     }
-    if (y < SEC_Y || y >= SEC_Y + 5 * SEC_H) { kutuNo = -1; return yok; }
-    const int sutun = (x - 6) / SEC_W;
-    kutular[kutuNo] = (uint8_t)((y - SEC_Y) / SEC_H * 3 + (sutun > 2 ? 2 : sutun));
+    const int sutun = (x - 6) / SEC_W, no = (y - SEC_Y) / SEC_H * 3 + (sutun > 2 ? 2 : sutun);
+    if (y < SEC_Y || no >= olcum::SAYI) { kutuNo = -1; return yok; }
+    kutular[kutuNo] = (uint8_t)no;
     kutuNo = -1;
     return {KUTU_DEGISTI, 0};
   }

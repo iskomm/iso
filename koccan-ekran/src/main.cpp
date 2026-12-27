@@ -18,8 +18,8 @@ BluetoothSerial bt;
 Preferences ayar;
 
 static Veri veri;  // iki cekirdek paylasir, yalnizca kilit altinda erisilir
-static uint32_t afrZ, barZ, olcumZ[olcum::SAYI];
-static uint8_t okunacak[3];  // kutularda secili degerler
+static uint32_t olcumZ[olcum::SAYI];
+static uint8_t okunacak[4];  // ekranda secili degerler, ilki buyuk kadran
 static Istek istek = {YOK, 0};
 static SemaphoreHandle_t kilitSem;
 struct Kilit {
@@ -31,10 +31,10 @@ static void baglantiYaz(Baglanti b) { Kilit k; veri.baglanti = b; }
 static void arizaYaz(ArizaDurum d) { Kilit k; veri.ariza = d; }
 static bool istekVar() { Kilit k; return istek.tur != YOK; }
 static Istek istekAl() { Kilit k; const Istek i = istek; istek = {YOK, 0}; return i; }
-static void olcumYaz(float *hedef, float deger, uint32_t *zaman) {
+static void olcumYaz(int no, float deger) {
   Kilit k;
-  *hedef = deger;
-  *zaman = millis();
+  veri.olcum[no] = deger;
+  olcumZ[no] = millis();
 }
 
 // Komutu yollar, '>' gelene kadar okur.
@@ -91,6 +91,8 @@ static bool aracTani() {
   hizliEk = sor("01001", y, sizeof y, 3000) && obd::baytlar(y, 0x00, b, 4) ? "1" : "";
   sor("ATDPN", y, sizeof y, 1000);
   canHat = obd::canMi(y);
+  destek[olcum::AFR] = afr != 0;
+  destek[olcum::TURBO] = mapVar;
   Kilit k;
   veri.afrPid = afr;
   memcpy(veri.destek, destek, sizeof destek);
@@ -169,38 +171,60 @@ static bool baglan() {
   return bt.connect(adres);
 }
 
-// Devir ve kutulardaki degerlerden sirasi gelen birini okur. Hizli degisenler daha sik okunur.
-static bool olcumOku() {
+// Tek bir degeri okur. Aractan yanit geldiyse true.
+static bool degerOku(int no) {
+  const olcum::Tanim &t = olcum::LISTE[no];
+  float v;
+  if (no == olcum::AFR) {
+    uint8_t pid;
+    { Kilit k; pid = veri.afrPid; }
+    if (!pidSor(pid) || !obd::lambda(y, pid, &v)) return false;
+    olcumYaz(no, v * STOKIYO);
+  } else if (no == olcum::TURBO) {
+    if (!pidSor(0x0B) || !obd::kpa(y, 0x0B, &v)) return false;
+    olcumYaz(no, (v - atmosfer) / 100.0f);
+  } else if (no == olcum::AKU) {
+    if (!sor("ATRV", y, sizeof y, 1000)) return false;
+    v = atof(y + strspn(y, "\r\n "));
+    if (v > 5 && v < 20) olcumYaz(no, v);
+    return false;  // adaptorden gelir, aracin yanit verdigini gostermez
+  } else {
+    uint8_t b[2];
+    if (!pidSor(t.pid) || !obd::baytlar(y, t.pid, b, t.bayt)) return false;
+    olcumYaz(no, olcum::coz(t, b));
+  }
+  return true;
+}
+
+// Her turda: buyuk kadran, turbo ve digerlerinden sirasi gelen bir deger.
+// Hizli degisenler yavaslardan 10 kat sik okunur.
+static bool turOku() {
   static uint32_t deneme[olcum::SAYI];
-  int sec = -1;
+  int ana = -1, sec = -1;
+  bool turbo;
   uint32_t enUzun = 0;
   {
     Kilit k;
-    for (int i = 0; i < 4; i++) {
-      const int o = i < 3 ? okunacak[i] : (int)olcum::DEVIR;
-      if (!veri.destek[o]) continue;
+    turbo = veri.destek[olcum::TURBO];
+    if (veri.destek[okunacak[0]] && olcum::LISTE[okunacak[0]].hizli) ana = okunacak[0];
+    for (int i = 0; i < 5; i++) {
+      const int o = i < 4 ? okunacak[i] : (int)olcum::DEVIR;  // devir isiklari icin hep gerekli
+      if (!veri.destek[o] || o == ana || o == olcum::TURBO) continue;
       const uint32_t bekleme = (millis() - deneme[o]) * (olcum::LISTE[o].hizli ? 10 : 1);
       if (sec < 0 || bekleme > enUzun) { sec = o; enUzun = bekleme; }
     }
   }
-  if (sec < 0) return false;
-  deneme[sec] = millis();
-  const olcum::Tanim &t = olcum::LISTE[sec];
-  if (!t.pid) {
-    if (!sor("ATRV", y, sizeof y, 1000)) return false;
-    const float v = atof(y + strspn(y, "\r\n "));
-    if (v > 5 && v < 20) olcumYaz(&veri.olcum[sec], v, &olcumZ[sec]);
-    return false;  // adaptorden gelir, aracin yanit verdigini gostermez
+  bool geldi = false;
+  if (ana >= 0 && ana != olcum::TURBO) geldi |= degerOku(ana);
+  if (turbo) geldi |= degerOku(olcum::TURBO);
+  if (sec >= 0) {
+    deneme[sec] = millis();
+    geldi |= degerOku(sec);
   }
-  uint8_t b[2];
-  if (!pidSor(t.pid) || !obd::baytlar(y, t.pid, b, t.bayt)) return false;
-  olcumYaz(&veri.olcum[sec], olcum::coz(t, b), &olcumZ[sec]);
-  return true;
+  return geldi;
 }
 
 static void oku() {
-  uint8_t pid;
-  { Kilit k; pid = veri.afrPid; }
   int hata = 0;
   while (bt.connected() && hata < 20) {  // uzun sure yanit yoksa yeniden tani
     if (istekVar()) {
@@ -209,18 +233,7 @@ static void oku() {
       if (i.tur == ARIZA_OKU) arizaOku();
       if (i.tur == ARIZA_SIL) arizaSil();
     }
-    float v;
-    bool geldi = false;
-    if (pid && pidSor(pid) && obd::lambda(y, pid, &v)) {
-      olcumYaz(&veri.afr, v * STOKIYO, &afrZ);
-      geldi = true;
-    }
-    if (mapVar && pidSor(0x0B) && obd::kpa(y, 0x0B, &v)) {
-      olcumYaz(&veri.bar, (v - atmosfer) / 100.0f, &barZ);
-      geldi = true;
-    }
-    if (olcumOku()) geldi = true;
-    if (geldi) hata = 0;
+    if (turOku()) hata = 0;
     else { hata++; delay(100); }
   }
 }
@@ -305,11 +318,10 @@ void setup() {
   ledcAttachPin(TFT_BL, ISIK_KANAL);
   ayar.begin("koccan", false);
   ayarYukle();
-  if (ayar.getBytes("kutu", okunacak, 3) == 3 && okunacak[0] < olcum::SAYI &&
-      okunacak[1] < olcum::SAYI && okunacak[2] < olcum::SAYI)
-    memcpy(kutular, okunacak, 3);
-  else
-    memcpy(okunacak, kutular, 3);
+  bool gecerli = ayar.getBytes("kutu4", okunacak, sizeof okunacak) == sizeof okunacak;
+  for (uint8_t o : okunacak) gecerli = gecerli && o < olcum::SAYI;
+  if (gecerli) memcpy(kutular, okunacak, sizeof kutular);
+  else memcpy(okunacak, kutular, sizeof kutular);
   ayarUygula();
   tft.fillScreen(TFT_BLACK);
   kilitSem = xSemaphoreCreateMutex();
@@ -326,27 +338,28 @@ void setup() {
 
 void loop() {
   static Veri v;
-  static float afr = 0, bar = 0;
   const uint32_t t = millis();
   {
     Kilit k;
     v = veri;
     auto taze = [&](uint32_t z, uint32_t sure) { return v.baglanti == HAZIR && z && millis() - z < sure; };
-    v.afrVar = taze(afrZ, 2000);
-    v.barVar = taze(barZ, 2000);
     for (int i = 0; i < olcum::SAYI; i++) v.olcumVar[i] = taze(olcumZ[i], olcum::LISTE[i].hizli ? 4000 : 30000);
   }
-  // Ibreleri yumusat
-  static bool afrOnce = false, barOnce = false;
+  // Ibreleri yumusat (buyuk kadran ve turbo cubugu), kare hizindan bagimsiz
   static uint32_t tOnce = 0;
-  const float yum = 1 - expf(-(float)(t - tOnce) / 90.0f);  // kare hizindan bagimsiz
+  const float yum = 1 - expf(-(float)(t - tOnce) / 90.0f);
   tOnce = t;
-  afr = afrOnce ? afr + (v.afr - afr) * yum : v.afr;
-  bar = barOnce ? bar + (v.bar - bar) * yum : v.bar;
-  afrOnce = v.afrVar;
-  barOnce = v.barVar;
-  v.afr = afr;
-  v.bar = bar;
+  static int ibreNo[2] = {-1, -1};
+  static float ibre[2];
+  const int hedefNo[2] = {kutular[0], olcum::TURBO};
+  for (int i = 0; i < 2; i++) {
+    const int no = hedefNo[i];
+    const float yeni = v.olcum[no];
+    ibre[i] = v.olcumVar[no] && ibreNo[i] == no ? ibre[i] + (yeni - ibre[i]) * yum : yeni;
+    ibreNo[i] = v.olcumVar[no] ? no : -1;
+  }
+  v.olcum[hedefNo[0]] = ibre[0];
+  v.olcum[olcum::TURBO] = ibre[1];
 
   int x, dy;
   if (dokunmatik::basildi(&x, &dy, ayarlar.cevir)) {
@@ -355,9 +368,9 @@ void loop() {
       ayarUygula();
       ayar.putBytes("ekran", &ayarlar, sizeof ayarlar);
     } else if (i.tur == KUTU_DEGISTI) {
-      ayar.putBytes("kutu", kutular, 3);
+      ayar.putBytes("kutu4", kutular, sizeof kutular);
       Kilit k;
-      memcpy(okunacak, kutular, 3);
+      memcpy(okunacak, kutular, sizeof kutular);
     } else if (i.tur != YOK) {
       Kilit k;
       istek = i;
