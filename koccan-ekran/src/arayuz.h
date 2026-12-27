@@ -1,6 +1,7 @@
 // Koccan arayuzu: Gosterge / Ariza / Bluetooth / Ayarlar sayfalari (320x240, dokunmatik)
 #pragma once
 #include <stdio.h>
+#include "acilis_amg.h"
 #include "ariza_metin.h"
 #include "cizim.h"
 #include "obd_cozum.h"
@@ -83,82 +84,100 @@ static void bilgiKarti(int y, const char *ad, const char *deger, const char *bir
   yazi(269, y + 30, deger, ORTA, c, ORTALA);
 }
 
-// Kadran halkasinin sol yarisi bir kez hesaplanir (sag yarisi aynasi), her karede
-// yalnizca renkler secilir. Boylece karekok/atan2 her karede tekrarlanmaz.
-static const float CX = 113, CY = 114, R1 = 84, R0 = 69, ACI = 2.0943951f;
-struct HalkaNokta { uint8_t x, dilim, cember, dis; uint16_t oran, r; };  // saydamliklar 0-255
-static const int HALKA_MAX = 3200, HALKA_Y0 = 28, HALKA_N = 136;
+// --- Buyuk kadran (AMG gosterge saati duzeni) ---
+static const float CX = 113, CY = 115, ACI = 2.2689280f;  // -130..+130 derece
+static const float RD = 82, RI = 70;                      // cizgi bandinin dis/ic yaricapi
+struct HalkaNokta { uint8_t x, bant, serit, bos; uint16_t oran, r; };  // saydamliklar 0-255
+static const int HALKA_MAX = 3200, HALKA_Y0 = 32, HALKA_N = 140;
 static HalkaNokta halkaNokta[HALKA_MAX];
 static uint16_t halkaSatir[HALKA_N + 1];
 
+// Bandin sol yarisi bir kez hesaplanir (sag yarisi aynasi): karekok/atan2 tekrarlanmaz.
 static void halkaKur() {
   int n = 0;
   for (int j = 0; j < HALKA_N; j++) {
     halkaSatir[j] = n;
     const float dy = HALKA_Y0 + j + 0.5f - CY;
-    for (int x = (int)(CX - R1 - 1); x < (int)CX; x++) {
-      const float dx = x + 0.5f - CX, r2 = dx * dx + dy * dy;
-      if (r2 > (R1 + 1) * (R1 + 1) || r2 < (R0 - 1) * (R0 - 1)) continue;
-      const float r = sqrtf(r2), aci = atan2f(dx, -dy);
-      if (aci < -ACI || n >= HALKA_MAX) continue;
-      const float o = (aci + ACI) / (2 * ACI), d = o * 40, ic = d - (int)d;  // 40 dilim, arasi bosluk
+    for (int x = (int)(CX - RD - 1); x < (int)CX; x++) {
+      const float dx = x + 0.5f - CX, r = sqrtf(dx * dx + dy * dy);
+      if (r > RD + 1 || r < RI - 1) continue;
+      const float aci = atan2f(dx, -dy);
+      if (aci < -ACI - 0.05f || n >= HALKA_MAX) continue;
       HalkaNokta &p = halkaNokta[n++];
       p.x = x;
-      p.oran = (uint16_t)(o * 65535);
+      p.oran = (uint16_t)(kis((aci + ACI) / (2 * ACI)) * 65535);
       p.r = (uint16_t)(r * 256);
-      p.dis = r > R1 - 2.5f;
-      p.cember = (uint8_t)(255 * kis(R1 - r + 0.5f) * kis(r - R1 + 2.5f));
-      p.dilim = (uint8_t)(255 * kis((0.5f - fabsf(ic - 0.5f)) * 2 * ACI / 40 * r - 0.4f) *
-                          kis(R1 - 5 - r + 0.5f) * kis(r - R0 + 0.5f));
+      p.bant = (uint8_t)(255 * kis(RD - r + 0.5f) * kis(r - RI + 0.5f));
+      p.serit = (uint8_t)(255 * kis(RI + 2 - r + 0.5f));  // ic kenardaki renkli serit
     }
   }
   halkaSatir[HALKA_N] = n;
 }
 
-// Kadran rengi: AFR'de karisim bolgeleri, sicaklikta soguk mavi, digerlerinde gumusten kirmiziya
-static Renk kadranRengi(int no, float o) {
+// AFR'de karisim bolgeleri, sinirli degerlerde kirmizi, soguk motorda mavi
+static bool bolgeRengi(int no, float d, Renk *c) {
   const olcum::Tanim &t = olcum::LISTE[no];
-  const float d = t.az + o * (t.cok - t.az);
-  if (no == olcum::AFR) return afrRengi(d);
-  if (d < t.alt || d > t.ust) return KIRMIZI;
-  if ((no == olcum::SU || no == olcum::YAG) && d < 60) return MAVI;
-  return karis({0.80f, 0.81f, 0.84f}, VURGU, o * o);
+  if (no == olcum::AFR) *c = afrRengi(d);
+  else if (d < t.alt || d > t.ust) *c = KIRMIZI;
+  else if ((no == olcum::SU || no == olcum::YAG) && d < 60) *c = MAVI;
+  else return false;
+  return true;
 }
 
-// oran: ibrenin yeri (0-1, veri yoksa -1), sifir: dolgunun basladigi yer
-static void halkaCiz(int no, float oran, float sifir) {
-  static bool hazir = false;
-  static int renkNo = -1;
-  static Renk acik[40], sonuk[40];
-  if (!hazir) {
-    halkaKur();
-    hazir = true;
-  }
-  if (renkNo != no) {
-    renkNo = no;
-    for (int i = 0; i < 40; i++) {
-      acik[i] = kadranRengi(no, (i + 0.5f) / 40);
-      sonuk[i] = karis(KART2, acik[i], 0.12f);
+static void kadranCiz(int no, float oran) {  // oran 0-1, veri yoksa -1
+  const olcum::Tanim &t = olcum::LISTE[no];
+  static int kurulu = -1;
+  static Renk serit[64];
+  static bool seritVar[64];
+  static struct { char s[6]; int16_t x, y; } sayi[16];
+  static int sayiN = 0;
+  const float aralik = t.cok - t.az, bolme = aralik / t.adim;  // buyuk bolme sayisi
+  if (kurulu != no) {
+    if (kurulu < 0) halkaKur();
+    kurulu = no;
+    for (int i = 0; i < 64; i++) seritVar[i] = bolgeRengi(no, t.az + (i + 0.5f) / 64 * aralik, &serit[i]);
+    sayiN = 0;
+    for (int i = 0; i <= (int)(bolme + 0.01f) && sayiN < 16; i++) {
+      const float d = t.az + i * t.adim, a = -ACI + 2 * ACI * i / bolme;
+      auto &e = sayi[sayiN++];
+      snprintf(e.s, sizeof e.s, "%.*f", t.adim < 1 ? 1 : 0, (double)(no == olcum::DEVIR ? d / 1000 : d));
+      const float yar = 67 - genislik(e.s, OLCEK) * 0.5f * fabsf(sinf(a)) - OLCEK.h * 0.5f * fabsf(cosf(a));
+      e.x = (int16_t)lroundf(CX + yar * sinf(a));
+      e.y = (int16_t)lroundf(CY - yar * cosf(a) - OLCEK.h * 0.5f);
     }
   }
-  const float dolBas = fminf(sifir, oran), dolSon = fmaxf(sifir, oran);
+  // Gumus cerceve ve siyah zemin
+  const float g = kis((S.y - 27) / 176.0f);
+  kutu(113 - 88, 115 - 88, 176, 176, 88, karis({0.85f, 0.86f, 0.88f}, {0.22f, 0.22f, 0.24f}, g));
+  kutu(113 - 86, 115 - 86, 172, 172, 86, {0.10f, 0.10f, 0.11f});
+  kutu(113 - 84, 115 - 84, 168, 168, 84, {0.012f, 0.012f, 0.015f});
+
   const int j = S.y - HALKA_Y0;
-  if (j < 0 || j >= HALKA_N) return;
-  for (int k = halkaSatir[j]; k < halkaSatir[j + 1]; k++) {
-    const HalkaNokta &p = halkaNokta[k];
-    const float r = p.r / 256.0f;
-    for (int yan = 0; yan < 2; yan++) {
-      const float o = yan ? 1 - p.oran / 65535.0f : p.oran / 65535.0f;
-      const int x = yan ? 2 * (int)CX - 1 - p.x : p.x;
-      if (p.dis) {  // gumus cember
-        nokta(x, karis(GUMUS, BEYAZ, 0.35f * (1 - fabsf(2 * o - 1))), p.cember / 255.0f);
-      } else if (oran >= 0 && fabsf(o - oran) * 2 * ACI * r < 1.8f) {
-        nokta(x, BEYAZ, kis(r - R0 + 0.5f));  // ibre
-      } else {
-        const int d = o >= 1 ? 39 : (int)(o * 40);
-        nokta(x, oran >= 0 && o >= dolBas && o <= dolSon ? acik[d] : sonuk[d], p.dilim / 255.0f);
+  if (j >= 0 && j < HALKA_N)
+    for (int k = halkaSatir[j]; k < halkaSatir[j + 1]; k++) {
+      const HalkaNokta &p = halkaNokta[k];
+      const float r = p.r / 256.0f, yay = 2 * ACI * r / bolme;  // iki sayi arasi, piksel
+      for (int yan = 0; yan < 2; yan++) {
+        const float o = yan ? 1 - p.oran / 65535.0f : p.oran / 65535.0f;
+        const int x = yan ? 2 * (int)CX - 1 - p.x : p.x;
+        Renk c = {0.17f, 0.17f, 0.18f};
+        const int si = o >= 1 ? 63 : (int)(o * 64);
+        if (seritVar[si]) c = karis(c, serit[si], p.serit / 255.0f);
+        // Sayilarda cift cizgi, aralarda tek kisa cizgi
+        const float b = o * bolme, bu = fabsf(b - floorf(b + 0.5f)) * yay;
+        const float ara = fabsf(b - floorf(b) - 0.5f) * yay;
+        float a = kis(1.2f - fabsf(bu - 1.6f)) * kis(r - RI - 2.5f);
+        a = fmaxf(a, kis(1.1f - ara) * kis(r - RI - 5) * kis(RD - 2 - r));
+        nokta(x, karis(c, BEYAZ, a), p.bant / 255.0f);
       }
     }
+  for (int i = 0; i < sayiN; i++) yazi(sayi[i].x, sayi[i].y, sayi[i].s, OLCEK, BEYAZ, ORTALA);
+  if (S.y >= 172 && S.y < 172 + AMGK_H)  // alttaki AMG logosu
+    for (int i = 0; i < AMGK_W; i++) nokta(113 - AMGK_W / 2 + i, {0.9f, 0.9f, 0.92f}, AMGK[(S.y - 172) * AMGK_W + i] / 255.0f);
+  if (oran >= 0) {  // kisa kirmizi ibre
+    const float a = -ACI + 2 * ACI * oran, si = sinf(a), co = -cosf(a);
+    cizgi(CX + 63 * si, CY + 63 * co, CX + 84 * si, CY + 84 * co, 5, {0.45f, 0, 0.02f});
+    cizgi(CX + 64 * si, CY + 64 * co, CX + 84 * si, CY + 84 * co, 3, {1.0f, 0.12f, 0.08f});
   }
 }
 
@@ -171,48 +190,31 @@ static void degerYaz(char *s, size_t boy, const Veri &v, int no) {
 }
 
 static void gostergeCiz(const Veri &v) {
-  panel(6, 28, 214, 172, 8);
   const int no = kutular[0];
   const olcum::Tanim &o = olcum::LISTE[no];
   const bool var = v.olcumVar[no];
-  const float d = v.olcum[no], aralik = o.cok - o.az;
-  halkaCiz(no, var ? kis((d - o.az) / aralik) : -1, o.az < 0 ? -o.az / aralik : 0);
-  char s[16];
-  degerYaz(s, sizeof s, v, no);
-  const char *durum = o.birim, *kaynak = "";
-  Renk dr = SOLUK;
-  if (no == olcum::AFR) {
-    durum = !var ? "" : d < 12.5f ? "ZENGİN" : d <= 15.5f ? "NORMAL" : "FAKİR";
-    dr = afrRengi(d);
-    if (v.baglanti == HAZIR) kaynak = !v.afrPid ? "Araç vermiyor" : v.afrPid == 0x44 ? "Hedef" : "Ölçülen";
-  } else if (v.baglanti == HAZIR && !v.destek[no]) {
-    kaynak = "Araç vermiyor";
-  }
-  yazi(113, 68, o.ad, KUCUK, SOLUK, ORTALA);
-  yazi(111, 90, s, BUYUK, var && (d < o.alt || d > o.ust) ? KIRMIZI : BEYAZ, ORTALA);
-  yazi(113, 134, durum, KUCUK, dr, ORTALA);
-  yazi(113, 152, kaynak, KUCUK, SOLUK, ORTALA);
-  char u[8];
-  const int n = aralik < 5 ? 1 : 0;
-  snprintf(u, sizeof u, "%.*f", n, (double)o.az);
-  yazi(37, 157, u, KUCUK, SOLUK, ORTALA);
-  snprintf(u, sizeof u, "%.*f", n, (double)o.cok);
-  yazi(189, 157, u, KUCUK, SOLUK, ORTALA);
+  const float d = v.olcum[no];
+  kadranCiz(no, var ? kis((d - o.az) / (o.cok - o.az)) : -1);
 
-  // Turbo: sifir cizgisinden saga basinc, sola vakum (-1..+1.5 bar)
-  const int X0 = 62, X1 = 142, sifir = X0 + (X1 - X0) * 2 / 5;
-  const bool barVar = v.olcumVar[olcum::TURBO];
-  const float bar = v.olcum[olcum::TURBO];
-  const int uc = X0 + (int)((X1 - X0) * kis((bar + 1) / 2.5f));
-  yazi(14, 177, "Turbo", KUCUK, SOLUK);
-  kutu(X0, 178, X1 - X0, 14, 0, KART2);
-  if (barVar && bar > 0) kutu(sifir, 178, uc - sifir, 14, 0, bar > 1.2f ? TURUNCU : VURGU);
-  if (barVar && bar < 0) kutu(uc, 178, sifir - uc, 14, 0, MAVI);
-  if (S.y >= 178 && S.y < 192)  // dilimlere bol
-    for (int x = X0 + 7; x < X1; x += 8) S.px[x] = r565(KART);
-  kutu(sifir - 1, 175, 2, 20, 0, BEYAZ);
-  degerYaz(s, sizeof s, v, olcum::TURBO);
-  yazi(181, 176, s, ORTA, BEYAZ, ORTALA);
+  char s[24];
+  const char *ad = o.ad, *birim = o.birim;
+  Renk br = SOLUK;
+  if (no == olcum::AFR) {
+    if (v.afrPid == 0x44) ad = "AFR hedef";
+    birim = !var ? "" : d < 12.5f ? "ZENGİN" : d <= 15.5f ? "NORMAL" : "FAKİR";
+    br = afrRengi(d);
+  }
+  if (v.baglanti == HAZIR && !v.destek[no]) { birim = "Araçta yok"; br = SOLUK; }
+  yazi(113, 68, ad, KUCUK, SOLUK, ORTALA);
+  degerYaz(s, sizeof s, v, no);
+  yazi(111, 87, s, BUYUK, var && (d < o.alt || d > o.ust) ? KIRMIZI : BEYAZ, ORTALA);
+  yazi(113, 111, birim, KUCUK, br, ORTALA);
+  kutu(75, 129, 76, 1, 0, SOLUK);
+  // Alt satir: turbo; kadranda zaten turbo varsa devir
+  const int alt = no == olcum::TURBO ? (int)olcum::DEVIR : (int)olcum::TURBO;
+  degerYaz(s, sizeof s, v, alt);
+  strcat(s, alt == olcum::TURBO ? " bar" : " d/d");
+  yazi(113, 132, s, KUCUK, v.olcumVar[alt] ? BEYAZ : SOLUK, ORTALA);
 
   for (int i = 0; i < 3; i++) {
     const int k = kutular[i + 1];

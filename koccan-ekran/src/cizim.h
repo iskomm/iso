@@ -138,6 +138,7 @@ static int metinSira(const char *&p) {  // UTF-8, Turkce harfler dahil
 
 struct Font { const uint8_t *veri; const uint16_t *yer; const uint8_t *en; int h; int (*sira)(const char *&); };
 static const Font BUYUK = {BUYUK_VERI, BUYUK_YER, BUYUK_EN, BUYUK_H, rakamSira};
+static const Font OLCEK = {OLCEK_VERI, OLCEK_YER, OLCEK_EN, OLCEK_H, rakamSira};  // kadran sayilari
 static const Font ORTA = {ORTA_VERI, ORTA_YER, ORTA_EN, ORTA_H, rakamSira};
 static const Font KOD = {KOD_VERI, KOD_YER, KOD_EN, KOD_H, kodSira};
 static const Font MARKA = {MARKA_VERI, MARKA_YER, MARKA_EN, MARKA_H, markaSira};

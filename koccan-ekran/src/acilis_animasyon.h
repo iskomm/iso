@@ -117,30 +117,23 @@ static void yildizKare(int W, int H, uint32_t t, AcilisSatir satir) {
   }
 }
 
-// AMG sahnesi: cizgiler soldan girer, yazi acilir, parlama gecer, kirmizi cizgi uzar.
+// AMG sahnesi: logo soldan saga acilir, parlama gecer, kirmizi cizgi uzar.
 static void amgKare(int W, int H, uint32_t t, AcilisSatir satir) {
   static uint16_t buf[ACILIS_MAX_W];
-  static const uint8_t SERIT[5][2] = {{0, 4}, {9, 6}, {20, 8}, {33, 10}, {48, 12}};  // yer, genislik
-  const int GW = 74 + AMG_W, GH = AMG_H + 14;
+  const int GW = AMG_W, GH = AMG_H + 14;
   if (W < GW + 4 || H < GH) return;
   const int solX = (W - GW) / 2, ustY = (H - GH) / 2;
   const float sonme = 1.0f - yumusak(ara(t, 1850, 2150));
-  const float acik = yumusak(ara(t, 350, 950)) * (AMG_W + 14);
+  const float acik = yumusak(ara(t, 50, 900)) * (AMG_W + 30);
   const float parla = -40 + (GW + 80) * ara(t, 950, 1500);
   const float cizgi = yumusak(ara(t, 500, 1200)) * GW;
   for (int j = 0; j < GH; j++) {
-    const float yat = (AMG_H - 1 - j) * 0.21f;  // italik egimi
+    const float yat = (AMG_H - 1 - j) * 0.67f;  // cizgilerin egimi
     for (int i = 0; i < GW; i++) {
       float g = 0, kir = 0;
       if (j < AMG_H) {
-        for (int k = 0; k < 5; k++) {
-          const float gir = 1 - yumusak(ara(t, k * 60.0f, 350 + k * 60.0f));
-          const float x = i + 0.5f - (SERIT[k][0] + yat - gir * 90);
-          const float a = sinirla(x + 0.5f) * sinirla(SERIT[k][1] - x + 0.5f);
-          if (k == 4) kir = fmaxf(kir, a); else g = fmaxf(g, a * 0.8f);
-        }
-        if (i >= 74) g = fmaxf(g, AMG[j * AMG_W + i - 74] / 255.0f * sinirla((acik - (i - 74) + yat) / 6) * (0.98f - 0.35f * j / AMG_H));
-        const float p = 1 - fabsf(i - yat - parla) / 16;
+        g = AMG[j * AMG_W + i] / 255.0f * sinirla((acik - i + yat - 19) / 8) * (0.98f - 0.3f * j / AMG_H);
+        const float p = 1 - fabsf(i - yat - parla) / 18;
         if (p > 0) { g += g * p * 0.7f; }
       } else if (j >= GH - 3 && i < cizgi) {
         kir = 1;
