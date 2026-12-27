@@ -61,4 +61,76 @@ static bool kpa(const char *yanit, uint8_t pid, float *cikis) {
   return true;
 }
 
+// --- Ariza kodlari ---
+static const int KOD_MAX = 24;
+struct Kodlar { char kod[KOD_MAX][6]; int adet; };
+
+static void kodEkle(Kodlar *k, uint8_t a, uint8_t b) {
+  if ((!a && !b) || k->adet >= KOD_MAX) return;
+  static const char H[] = "0123456789ABCDEF";
+  char s[6] = {"PCBU"[a >> 6], H[(a >> 4) & 3], H[a & 15], H[b >> 4], H[b & 15], 0};
+  for (int i = 0; i < k->adet; i++)
+    if (!strcmp(k->kod[i], s)) return;
+  memcpy(k->kod[k->adet++], s, 6);
+}
+
+// Mod 03 (kayitli) / 07 (bekleyen) yaniti; bas = 0x43 / 0x47. Kodlari listeye ekler.
+// CAN'de kod sayisi bayti ve cok parcali yanit ("0:", "1:" satirlari) vardir.
+// Yanit yoksa ya da parcalar eksik/karisiksa false: yanlis kod gostermektense hata ver.
+static bool arizalar(const char *yanit, uint8_t bas, bool can, Kodlar *k) {
+  uint8_t b[2 + 2 * 64];
+  int n = 0, sira = -1;
+  bool bulundu = false, hata = false;
+  auto bitir = [&]() {
+    if (n >= 1 && b[0] == bas) {
+      if (can) {
+        if (n < 2 || n < 2 + b[1] * 2) hata = true;
+        else {
+          for (int i = 0; i < b[1]; i++) kodEkle(k, b[2 + i * 2], b[3 + i * 2]);
+          bulundu = true;
+        }
+      } else {
+        for (int i = 1; i + 1 < n; i += 2) kodEkle(k, b[i], b[i + 1]);
+        bulundu = true;
+      }
+    }
+    n = 0;
+    sira = -1;
+  };
+  const char *p = yanit;
+  while (*p) {
+    char s[64];
+    int m = 0;
+    for (; *p && *p != '\r' && *p != '\n' && *p != '>'; p++)
+      if (*p != ' ' && m < 63) s[m++] = *p;
+    s[m] = 0;
+    if (*p) p++;
+    const char *v = s;
+    bool parca = m > 2 && s[1] == ':';
+    if (parca) {
+      const int no = onalti(s[0]);
+      v = s + 2;
+      if (no == 0 && sira < 0) { bitir(); sira = 0; }
+      else if (sira >= 0 && no == ((sira + 1) & 15)) sira++;
+      else return false;
+    }
+    const int u = (int)strlen(v);
+    if (u < 2 || u % 2) continue;  // "00A" uzunluk satiri vb.
+    bool temiz = true;
+    for (int i = 0; i < u; i++) temiz = temiz && onalti(v[i]) >= 0;
+    if (!temiz) { if (parca) return false; continue; }
+    if (!parca) bitir();
+    for (int i = 0; i < u && n < (int)sizeof b; i += 2) b[n++] = (uint8_t)(onalti(v[i]) << 4 | onalti(v[i + 1]));
+  }
+  bitir();
+  return bulundu && !hata;
+}
+
+// ATDPN yaniti ("A6", "6", "A3"...): 6 ve ustu CAN
+static bool canMi(const char *yanit) {
+  while (*yanit == '\r' || *yanit == '\n' || *yanit == ' ') yanit++;
+  if (*yanit == 'A' && onalti(yanit[1]) >= 0) yanit++;
+  return onalti(*yanit) >= 6;
+}
+
 }  // namespace obd
